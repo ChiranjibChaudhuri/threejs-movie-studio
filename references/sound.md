@@ -37,6 +37,8 @@ Set `"bed":true` for ambience or another continuous stem. Check and render warn 
 
 ### Reuse an alignment
 
+For a morph rig use [the face track](performance.md#speech-and-expression). It accepts the same timed cues and reserves mouth movement for the recording while keeping the upper face active. Use the following lower-level sampler for a custom rig.
+
 For a longer performance the starter includes `src/shared/visemes.js`. It accepts ordered, non-overlapping cues in seconds and blends toward the next shape near each boundary. It does not extract phonemes. Put the prepared cue data in `media/` and sample it from the stage.
 
 ```js

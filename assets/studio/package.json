@@ -11,8 +11,9 @@
     "preview": "node studio.mjs preview",
     "boards": "node studio.mjs boards",
     "render": "node studio.mjs render",
+    "trace": "node studio.mjs trace",
     "review": "node review.mjs",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs performance.test.mjs"
   },
   "dependencies": {
     "playwright-core": "1.66.0",

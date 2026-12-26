@@ -24,6 +24,7 @@ export function release(root) {
   const resources = new Set();
   root.traverse((o) => {
     if (o.isInstancedMesh) resources.add(o);
+    if (o.skeleton) resources.add(o.skeleton);
     if (o.geometry) resources.add(o.geometry);
     if (o.shadow) resources.add(o.shadow);
     for (const m of [o.material].flat().filter(Boolean)) {

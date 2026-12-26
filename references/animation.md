@@ -2,7 +2,7 @@
 
 ## Choose the representation
 
-Start with the least machinery that can carry the intended performance. Prefer parametric geometry, nested pivots, editable curves, instancing and small GLSL shaders. Add a dependency when it supplies a needed capability. Avoid requiring a DCC suite, a game engine, a build framework or an external asset account.
+Choose a representation that holds up in the closest shot. For people, use [Faces, references and light](performance.md) to test a deforming rig early. Parametric geometry, nested pivots and instancing work well for props, stylized characters and sets. Keep the existing Three.js renderer unless a demonstrated shot requirement calls for another tool.
 
 | Need | Approach | Check |
 | --- | --- | --- |
