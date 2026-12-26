@@ -1,0 +1,211 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Character Studio</title>
+    <link rel="icon" href="data:," />
+    <script type="importmap">
+      {
+        "imports": { "three": "/vendor/build/three.module.js", "three/addons/": "/vendor/examples/jsm/" }
+      }
+    </script>
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0 auto;
+        background: #101417;
+        color: #f1f0e7;
+        font: 15px/1.5 system-ui;
+        max-width: 1180px;
+        padding: 4vh 4vw;
+      }
+      header,
+      nav,
+      .row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+      header {
+        font: 13px monospace;
+        letter-spacing: 0.09em;
+        color: #eac18c;
+        border-bottom: 1px solid #354349;
+        padding-bottom: 18px;
+      }
+      h1 {
+        font: normal clamp(32px, 4vw, 60px) / 1.04 Georgia;
+        letter-spacing: -0.025em;
+        margin: 25px 0;
+      }
+      main {
+        display: grid;
+        grid-template-columns: minmax(0, 1.7fr) minmax(290px, 1fr);
+        gap: 4%;
+      }
+      figure {
+        margin: 0;
+      }
+      canvas {
+        display: block;
+        background: #202930;
+        border-radius: 8px;
+        width: 100%;
+        aspect-ratio: 1;
+      }
+      a,
+      output {
+        color: #a4e1d4;
+      }
+      a {
+        text-decoration: none;
+      }
+      small,
+      figcaption,
+      p {
+        color: #adbcc1;
+      }
+      figcaption {
+        margin-top: 10px;
+        font: 13px monospace;
+      }
+      fieldset {
+        border: none;
+        padding: 0;
+        margin: 0;
+      }
+      label {
+        display: block;
+        margin: 0 0 15px;
+      }
+      button,
+      select,
+      .file {
+        display: inline-block;
+        cursor: pointer;
+        border: 1px solid #465459;
+        background: #1c2529;
+        color: #f7f5ed;
+        padding: 9px 12px;
+        border-radius: 5px;
+        font: inherit;
+        margin: 0;
+      }
+      select,
+      input[type='range'] {
+        display: block;
+        width: 100%;
+        margin: 8px 0 0;
+        accent-color: #f2c481;
+      }
+      button:hover,
+      .file:hover,
+      button:focus {
+        border-color: #ffce83;
+      }
+      nav {
+        justify-content: flex-start;
+        margin-bottom: 16px;
+      }
+      nav button {
+        padding: 6px 11px;
+        font-size: 14px;
+      }
+      button.primary {
+        background: #ffcc88;
+        color: #191719;
+        border-color: #ffcc88;
+      }
+      hr {
+        border: none;
+        border-top: 1px solid #364046;
+        margin: 20px 0;
+      }
+      #error {
+        color: #ffac9e;
+        white-space: pre-wrap;
+      }
+      input[type='file'] {
+        max-width: 100%;
+      }
+      input[type='file']::file-selector-button {
+        cursor: pointer;
+        color: #d8e7e8;
+        background: #243334;
+        border: none;
+        padding: 8px;
+        margin-right: 8px;
+      }
+      @media (max-width: 740px) {
+        main {
+          display: block;
+        }
+        figure {
+          margin-bottom: 22px;
+        }
+        canvas {
+          max-width: 62vh;
+          height: auto;
+          margin: auto;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <header>
+      <span>THREE.JS &nbsp; / &nbsp; CHARACTER STUDIO</span><a href="/">← Screening room</a>
+    </header>
+    <h1>Character study</h1>
+    <main>
+      <figure>
+        <canvas width="800" height="800"></canvas>
+        <figcaption id="status" role="status">Loading the fitted actor…</figcaption>
+        <p id="error" role="alert"></p>
+      </figure>
+      <fieldset disabled>
+        <label>Expression<select id="pose"></select></label>
+        <label
+          ><span class="row">Intensity <output id="amountValue"></output></span
+          ><input id="amount" type="range" min="0" max="100" value="100"
+        /></label>
+        <label
+          ><span class="row">Eyelid closure <output id="blinkValue"></output></span
+          ><input id="blink" type="range" min="0" max="100" value="0"
+        /></label>
+        <hr />
+        <label
+          ><span class="row">Camera angle <output id="yawValue"></output></span
+          ><input id="yaw" type="range" min="-95" max="95" value="0"
+        /></label>
+        <nav>
+          <button data-angle="0">Front</button><button data-angle="45">Three-quarter</button
+          ><button data-angle="90">Profile</button>
+        </nav>
+        <hr />
+        <label
+          >Preview a candidate fit<input type="file" id="load" accept=".json,application/json"
+        /></label>
+        <p>
+          Choose a character.json file from out/casting to audition it here. The film keeps its current
+          cast.
+        </p>
+        <div class="row">
+          <button id="reset">Reset</button
+          ><button id="export" class="primary">Export rigged bust ↓</button>
+        </div>
+        <p>
+          <small
+            >The GLB includes the fitted mesh and facial controls in a neutral pose. Studio lighting and
+            custom shaders stay in Three.js.</small
+          >
+        </p>
+      </fieldset>
+    </main>
+    <script type="module" src="./character.js"></script>
+  </body>
+</html>

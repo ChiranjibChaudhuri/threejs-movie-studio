@@ -59,6 +59,13 @@ if (capture) {
     return renderer.domElement.toDataURL('image/png').split(',')[1];
   };
 } else {
+  if (cuts.some(({ shot }) => shot.stage === 'portrait')) {
+    const link = document.createElement('a');
+    link.href = '/src/character.html';
+    link.textContent = 'Character Studio ↗';
+    link.style.color = '#f7c97b';
+    $('header').append(link);
+  }
   const play = $('#play'),
     seek = $('#seek'),
     select = $('#shot'),

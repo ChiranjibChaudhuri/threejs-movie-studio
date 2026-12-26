@@ -23,6 +23,8 @@ Preview serves on an ephemeral loopback port. Use the managed window on NVIDIA s
 
 Use `node "<skill-dir>/scripts/create.mjs" "Portrait Study" --portrait` with a fresh folder to start with the five-second silent scene *The Return*. Install and run the same commands as above. The sample includes a CC0 actor, a generated design sheet, source notice and editable performance keys. The default starter keeps the ten-second robot scene and its audio. See [Faces, references and light](performance.md) before adapting either.
 
+For portrait projects, open **Character Studio** in the screening room to inspect the actor and export the fitted rig. For new turnarounds or acting panels see [fitting and expression capture](character-studio.md). The saved example does not require the optional detector.
+
 Any shot may include `"study":{"reference":"Acting.png","frames":[9,53,109]}`. Put that still directly in the project's `reference/` folder. Use a PNG, JPEG or WebP with a simple filename. Select one to six zero-based local frames inside the shot. Run `npm run check` and `npm run boards -- --width 1280`. Open `out/boards-.../<id>-study.jpg` for the reference and square center crops, and `<id>-f<frame>.png` for the uncropped compositions. For off-center subjects judge the full frames. Reference files stay outside the preview server. The review sheet embeds the image, so restrict its distribution accordingly.
 
 ## Edit

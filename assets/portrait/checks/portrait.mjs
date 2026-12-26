@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import * as T from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { rowan } from '../src/shared/rowan.js';
-import { faceTrack } from '../src/shared/performance.js';
+import { portraitTrack } from '../src/shared/sculpt.js';
 import { bodyTrack } from '../src/shared/direction.js';
 import { skeletonCheck } from '../src/measure.js';
 
@@ -21,7 +21,7 @@ async function load(seed) {
 let actor;
 export async function inspect({ shot, start }, film) {
   actor ??= await load(film.seed);
-  const sample = faceTrack(shot.performance),
+  const sample = portraitTrack(shot.performance),
     body = bodyTrack(shot.body, shot.breathing);
   actor.validateSpeech(sample.speechKeys);
   const result = {
