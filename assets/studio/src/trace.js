@@ -2,6 +2,23 @@ import * as T from 'three/webgpu';
 import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { timing } from './timeline.js';
 
+async function bounded(work, operation) {
+  let timer;
+  try {
+    return await Promise.race([
+      work,
+      new Promise((_, reject) => {
+        timer = setTimeout(
+          () => reject(Error(operation + ' timed out after two minutes. Try a smaller proof.')),
+          120000,
+        );
+      }),
+    ]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 // A single posed scene, with no accumulation shared across animation frames.
 window.traceStill = async ({ shot, frame, samples }) => {
   const { film, width, height } = await (await fetch('/config.json')).json();
@@ -15,7 +32,7 @@ window.traceStill = async ({ shot, frame, samples }) => {
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   document.body.append(renderer.domElement);
-  await renderer.init();
+  await bounded(renderer.init(), 'WebGPU initialization');
   if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU unavailable. Use regular boards.');
   const device = renderer.backend.device;
   let fault;
@@ -43,7 +60,7 @@ window.traceStill = async ({ shot, frame, samples }) => {
     maxSamples: samples,
     maxBounces: 3,
   });
-  await tracer.setScene(scene, camera);
+  await bounded(tracer.setScene(scene, camera), 'Scene compilation');
   let counts,
     lastLog = 0,
     lastChange = performance.now(),
@@ -51,8 +68,8 @@ window.traceStill = async ({ shot, frame, samples }) => {
   do {
     if (fault) throw fault;
     tracer.renderSample();
-    await device.queue.onSubmittedWorkDone();
-    counts = await tracer.getSampleCountsAsync();
+    await bounded(device.queue.onSubmittedWorkDone(), 'GPU work');
+    counts = await bounded(tracer.getSampleCountsAsync(), 'Readback');
     if (!Number.isFinite(counts.avg) || !Number.isFinite(counts.min))
       throw Error('WebGPU returned invalid sample counts');
     if (counts.avg > previous) {
@@ -69,7 +86,7 @@ window.traceStill = async ({ shot, frame, samples }) => {
     if (!counts.avg) await new Promise((resolve) => setTimeout(resolve, 20));
   } while (counts.min < samples);
   tracer.renderSample();
-  await device.queue.onSubmittedWorkDone();
+  await bounded(device.queue.onSubmittedWorkDone(), 'Final image');
   if (fault) throw fault;
   return {
     vendor: device.adapterInfo?.vendor,

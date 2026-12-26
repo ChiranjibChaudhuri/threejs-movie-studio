@@ -1,4 +1,32 @@
 // Optional review helpers. Call after the rig, camera and world matrices have been posed.
+// Capture rigid segment lengths before animation, then measure fractional stretch after posing.
+export function skeletonCheck(T, root, include = () => true) {
+  const pairs = [],
+    a = new T.Vector3(),
+    b = new T.Vector3();
+  const length = (node) => node.getWorldPosition(a).distanceTo(node.parent.getWorldPosition(b));
+  root.traverse((node) => {
+    if (node.isBone && node.parent?.isBone && include(node)) {
+      const rest = length(node);
+      if (!Number.isFinite(rest)) throw Error('Invalid rest length for ' + node.name);
+      if (rest > 1e-7) pairs.push({ node, rest });
+    }
+  });
+  if (!pairs.length) throw Error('No measurable bones');
+  return () => {
+    let maximum = 0,
+      bone = null;
+    for (const { node, rest } of pairs) {
+      const drift = Math.abs(length(node) / rest - 1);
+      if (!Number.isFinite(drift)) throw Error('Invalid pose for ' + node.name);
+      if (drift > maximum) {
+        maximum = drift;
+        bone = node.name;
+      }
+    }
+    return { segments: pairs.length, maximum, bone };
+  };
+}
 // Use tight vertex bounds for hero props, never include shadows, halos or debug geometry.
 export function measure(T, root, { camera, include = () => true } = {}) {
   root.updateWorldMatrix(true, true);
@@ -118,10 +146,18 @@ export function rolling(samples, radius, metersPerUnit = 1) {
     const dx = s.x - a.x,
       dz = s.z - a.z;
     d += dx * Math.sin(yaw) + dz * Math.cos(yaw);
-    return { t: s.t, d, angle: s.angle, side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * metersPerUnit };
+    return {
+      t: s.t,
+      d,
+      angle: s.angle,
+      side: (dx * Math.cos(yaw) - dz * Math.sin(yaw)) * metersPerUnit,
+    };
   });
   if (radius === undefined) throw Error('Specify the effective rolling radius');
-  return motion(rows, { radius, metersPerUnit }).map((s, i) => ({ ...s, lateralMeters: rows[i + 1].side }));
+  return motion(rows, { radius, metersPerUnit }).map((s, i) => ({
+    ...s,
+    lateralMeters: rows[i + 1].side,
+  }));
 }
 
 // Approximate texel density from world area and texture coordinates on a static, single-map mesh.

@@ -22,6 +22,8 @@ Translate the sheet into decisions. Compare brow-to-eye spacing, eye width, nose
 
 ## Bind and direct
 
+See [Studio 2 controls](studio-2.md) for coupled facial actions, breathing, expression-driven skin folds, and the portrait preflight. Run `face.validateSpeech(sample.speechKeys)` immediately after compiling a speaking track. The binder also checks these shapes before assigning the first weight. Missing or empty named vowel and consonant shapes need aliases or a suitable component rig.
+
 Load the actor as in [Animation](animation.md). Inspect `inspectFace(actor)` once during development. It lists materials, maps, morph names and shapes without position changes per mesh. Some channels may live on bones or other meshes. Check both sides in isolation and together. Correct mislabeled, inverted, empty or missing controls. A dictionary match alone cannot prove a blink closes. Keep an actor-specific mapping beside the cast data.
 
 ```js

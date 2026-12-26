@@ -5,6 +5,7 @@ import { bindFace } from './performance.js';
 import { aimEyes } from './gaze.js';
 import { surface, prepareMap } from './look.js';
 import { seeded } from './motion.js';
+import { skinResponse } from './skin.js';
 
 const V = T.Vector3;
 
@@ -87,13 +88,14 @@ function makeEyes(renderer, head, random) {
         y = 2 * v - 1,
         r = Math.hypot(x, y),
         a = Math.atan2(y, x);
-      if (r < 0.18) return [14, 8, 7];
+      if (r < 0.172) return [9, 6, 5];
       if (r < 0.424) {
         const grain = 11 * Math.sin(87 * a + 8 * r) + 8 * Math.cos(141 * a - 11 * r) + random() * 17;
         const t = (1 - T.MathUtils.smoothstep(r, 0.32, 0.42)) * (37 + grain + 18 * Math.sin(a * 39));
-        return [41 + t, 22 + 0.6 * t, 18 + 0.32 * t];
+        const ring = 1 - 0.43 * T.MathUtils.smoothstep(r, 0.35, 0.424);
+        return [(41 + t) * ring, (22 + 0.6 * t) * ring, (18 + 0.32 * t) * ring];
       }
-      const c = 108 - 54 * Math.min(1, r * r) - 27 * y;
+      const c = 126 - 64 * Math.min(1, r * r) - 25 * y;
       return [c + 12, c, c - 10];
     },
     'map',
@@ -103,9 +105,9 @@ function makeEyes(renderer, head, random) {
   for (let i = 0; i < normal.count; i++)
     uv.setXY(i, 0.5 + 0.493 * normal.getX(i), 0.5 + 0.493 * normal.getY(i));
   const mat = surface(new T.MeshStandardMaterial({ map: iris }), 'cornea', {
-    clearcoat: 0.3,
+    clearcoat: 0.52,
     roughness: 0.105,
-    specularIntensity: 0.7,
+    specularIntensity: 0.86,
   });
   const eyes = [-1, 1].map((s) => {
     const eye = new T.Mesh(globe, mat);
@@ -119,6 +121,20 @@ function makeEyes(renderer, head, random) {
 // Small tapered locks break the polygonal silhouette. Keep their roots rigid in head space.
 function hairFibers(hair, head, random) {
   const sampler = new MeshSurfaceSampler(hair).setRandomGenerator(random).build();
+  // Seed fibers only where the hair card actually has hair. Transparent UVs cover the temples.
+  const uv = new T.Vector2(),
+    map = hair.material.map,
+    image = map?.image;
+  let alpha;
+  if (image?.width && image?.height && typeof document !== 'undefined') {
+    const c = document.createElement('canvas');
+    c.width = image.width;
+    c.height = image.height;
+    const ctx = c.getContext('2d', { willReadFrequently: true });
+    ctx.drawImage(image, 0, 0);
+    alpha = ctx.getImageData(0, 0, c.width, c.height).data;
+    map.updateMatrix();
+  }
   const p = new V(),
     n = new V(),
     tip = new V(),
@@ -126,19 +142,26 @@ function hairFibers(hair, head, random) {
     verts = [],
     colors = [],
     normals = [];
-  for (let i = 0; i < 27000; i++) {
-    sampler.sample(p, n);
-    if (p.y < 1.854 || (p.y < 1.895 && p.z > 0.077)) continue;
+  for (let i = 0; i < 39000; i++) {
+    sampler.sample(p, n, undefined, uv);
+    if (alpha) {
+      map.transformUv(uv);
+      const x = T.MathUtils.clamp(Math.floor(uv.x * image.width), 0, image.width - 1);
+      const y = T.MathUtils.clamp(Math.floor(uv.y * image.height), 0, image.height - 1);
+      if (alpha[4 * (y * image.width + x) + 3] < 145) continue;
+    }
+    if (p.y < 1.81 || (p.y < 1.872 && Math.abs(p.x) < 0.05)) continue;
     if (n.dot(edge.copy(p).sub(new V(0, 1.854, 0.047))) < 0) n.negate();
-    const length = 0.0006 + random() * 0.0022;
+    const taper = 0.38 + 0.62 * T.MathUtils.smoothstep(p.y, 1.85, 1.916);
+    const length = (0.0006 + random() * 0.0022) * taper;
     tip.copy(p).addScaledVector(n, length);
-    tip.y += 0.001 + random() * 0.003;
+    tip.y += (0.001 + random() * 0.003) * taper;
     tip.z -= random() * 0.004;
     tip.x += random() * 0.002 - 0.001;
     edge
       .set(random() - 0.5, random() - 0.5, random() - 0.5)
       .normalize()
-      .multiplyScalar(0.00021 + random() * 0.00016);
+      .multiplyScalar(0.00015 + random() * 0.00013);
     const value = random() < 0.11 ? 0.093 + random() * 0.083 : 0.016 + random() * 0.031;
     verts.push(
       p.x - edge.x,
@@ -208,8 +231,8 @@ function jawHinge(mesh, tongue = false) {
   };
 }
 
-export async function rowan(renderer, seed) {
-  const { scene: root } = await new GLTFLoader().loadAsync('/media/rowan.glb');
+export async function rowan(renderer, seed, loaded) {
+  const { scene: root } = loaded ?? (await new GLTFLoader().loadAsync('/media/rowan.glb'));
   const random = seeded(seed),
     head = root.getObjectByName('head'),
     chest = root.getObjectByName('spine_03');
@@ -229,8 +252,8 @@ export async function rowan(renderer, seed) {
   parts['low-poly'].visible = false;
   // Approximate occlusion inside the unlit mouth. Prevent direct softbox glints on teeth.
   for (const [mesh, tint] of [
-    [parts.teeth_shape01, 0x57504b],
-    [parts.tongue01, 0x281519],
+    [parts.teeth_shape01, 0x988479],
+    [parts.tongue01, 0x54232b],
   ]) {
     const source = mesh.material;
     mesh.material = new T.MeshLambertMaterial({ map: source.map, color: tint, side: T.DoubleSide });
@@ -243,10 +266,11 @@ export async function rowan(renderer, seed) {
   };
   set(body, 'skin', {
     bumpMap: detail(renderer, 512, 6, () => random() * 255),
-    bumpScale: 0.13,
+    bumpScale: 0.16,
     roughness: 0.46,
     specularIntensity: 0.52,
   });
+  const wrinkle = renderer.isWebGLRenderer ? skinResponse(body.material) : () => {};
   set(suit, 'cloth', {
     color: 0x152436,
     sheenColor: 0x485364,
@@ -260,7 +284,14 @@ export async function rowan(renderer, seed) {
     ),
     bumpScale: 0.34,
   });
-  set(hair, 'hair', { color: 0x716a63, alphaTest: 0.26, roughness: 0.73, specularIntensity: 0.27 });
+  set(hair, 'hair', {
+    color: 0x837970,
+    alphaTest: renderer.isWebGLRenderer ? 0.035 : 0.22,
+    transparent: !!renderer.isWebGLRenderer,
+    depthWrite: !renderer.isWebGLRenderer,
+    roughness: 0.76,
+    specularIntensity: 0.31,
+  });
   for (const m of [brow, lash]) {
     m.material.alphaTest = 0.04;
     if (m === lash) {
@@ -308,6 +339,7 @@ export async function rowan(renderer, seed) {
   hairFibers(hair, head, random);
   const jaws = [jawHinge(parts.teeth_shape01), jawHinge(parts.tongue01, true)];
   const face = bindFace(root, {
+    include: (m) => m === body || m === brow || m === lash,
     required: [
       'eyeBlinkLeft',
       'eyeBlinkRight',
@@ -337,9 +369,11 @@ export async function rowan(renderer, seed) {
     }
     face.apply(sample);
     const w = sample.weights;
+    wrinkle(w);
     const opening =
       (w.jawOpen ?? 0) + 0.51 * (w.viseme_aa ?? 0) + 0.16 * (w.viseme_O ?? 0) + 0.09 * (w.viseme_E ?? 0);
     for (const move of jaws) move(Math.min(1, opening));
+    return { eyes, opening };
   }
-  return { root, act };
+  return { root, act, head, chest, validateSpeech: face.validateSpeech };
 }

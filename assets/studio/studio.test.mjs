@@ -1,0 +1,129 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import * as T from 'three';
+import { mkdtempSync, readFileSync, writeFileSync, readdirSync, existsSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { validateShot, exposureSamples, bodyTrack } from './src/shared/direction.js';
+import { faceTrack, bindFace } from './src/shared/performance.js';
+import { shiftLens } from './src/shared/cinema.js';
+import { publishBoards } from './boards.mjs';
+import { timeline } from './src/timeline.js';
+import { preflight } from './quality.mjs';
+import { skeletonCheck } from './src/measure.js';
+
+test('a rigid turn preserves bone lengths while a stretched socket is flagged', () => {
+  const root = new T.Bone(),
+    child = new T.Bone();
+  child.name = 'chin';
+  root.add(child);
+  child.position.y = 0.1;
+  const measure = skeletonCheck(T, root);
+  root.rotation.x = 0.7;
+  assert.ok(measure().maximum < 1e-6);
+  child.position.y = 0.12;
+  assert.ok(measure().maximum > 0.19);
+  assert.equal(measure().bone, 'chin');
+});
+
+const shot = { id: 'A', stage: 'portrait', frames: 12, body: [[0, 0, 0, 0, 0]] };
+test('a bad emotion, malformed body, gaze or exposure identifies the shot before browser launch', () => {
+  for (const error of [
+    { performance: { beats: [{ at: 0, mood: 'concerned' }] } },
+    { body: [[0, 1, 2, 3]] },
+    {
+      body: [
+        [1, 0, 0, 0, 0],
+        [0, 0, 0, 0, 0],
+      ],
+    },
+    { performance: { gaze: [[0, 1.2, 0]] } },
+    { performance: { beats: [{ at: 0, set: { jawOpen: 2 } }] } },
+    { performance: { speech: { cues: [], fade: Infinity } } },
+    { lighting: { key: -1 } },
+    { lighting: { hdr: '../light.hdr' } },
+    { lens: { shutter: 270 } },
+    { lens: { samples: 2.5 } },
+  ])
+    assert.throws(() => validateShot({ ...shot, ...error }), /A —/);
+});
+test('the film in this project compiles with its actual stage and local assets', async () => {
+  const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
+  const { cuts } = timeline(film);
+  const report = await preflight(film, cuts, { study: true });
+  assert.ok(Array.isArray(report.events));
+});
+test('posed breathing and linked cheek muscles remain deterministic on backward seeks', () => {
+  const body = bodyTrack(shot.body, { amplitude: 0.012, period: 4 });
+  assert.ok(body(1)[3] > 0.01);
+  const keys = { beats: [{ at: 0, mood: 'joy' }], blinks: [0.5] };
+  const pose = faceTrack({ ...keys, muscleMix: 0.6 });
+  const first = pose(0);
+  assert.ok(first.weights.cheekSquintLeft > faceTrack(keys)(0).weights.cheekSquintLeft);
+  assert.equal(pose(0.5).weights.eyeSquintLeft, 0);
+  assert.deepEqual(pose(0), first);
+});
+test('an absent or empty requested vowel cannot zero an existing jaw pose', () => {
+  const sample = faceTrack({ speech: { cues: [{ start: 0, end: 1, value: 'D' }] } });
+  for (const empty of [true, false]) {
+    const g = new T.BufferGeometry();
+    g.setAttribute('position', new T.Float32BufferAttribute([0, 0, 0], 3));
+    g.morphTargetsRelative = true;
+    g.morphAttributes.position = [new T.Float32BufferAttribute([0, 1, 0], 3)];
+    const mesh = new T.Mesh(g);
+    mesh.morphTargetDictionary = { jawOpen: 0 };
+    mesh.morphTargetInfluences = [0.32];
+    if (empty) {
+      g.morphAttributes.position.push(new T.Float32BufferAttribute([0, 0, 0], 3));
+      mesh.morphTargetDictionary.viseme_aa = 1;
+      mesh.morphTargetInfluences.push(0);
+    }
+    const face = bindFace(mesh);
+    assert.throws(() => face.apply(sample(0.1)), /viseme_aa.*components/);
+    assert.equal(mesh.morphTargetInfluences[0], 0.32);
+    face.apply(
+      faceTrack({ speech: { mode: 'components', cues: [{ start: 0, end: 1, value: 'D' }] } })(0.3),
+    );
+    assert.equal(mesh.morphTargetInfluences[0], 0.44);
+  }
+});
+test('off-axis aperture keeps focus fixed, changes the background and never crosses cuts', () => {
+  const camera = new T.PerspectiveCamera(50, 1.7, 0.01, 100);
+  for (const frame of [0, 6, 11]) {
+    const rows = exposureSamples({
+      shot: { ...shot, offset: 7, lens: { focus: 3, shutter: 180, samples: 5, aperture: 0.03 } },
+      frame,
+      fps: 24,
+    });
+    assert.equal(rows.length, 5);
+    assert.ok(rows.every((r) => r.frame >= 0 && r.frame <= 11 && r.time === (r.frame + 7) / 24));
+    assert.ok(Math.abs(rows.reduce((s, r) => s + r.dx, 0)) < 1e-8);
+    const lens = camera.clone();
+    shiftLens(lens, rows[0]);
+    lens.updateMatrixWorld();
+    for (const distance of [3, 8]) {
+      const pt = new T.Vector3(0.1, 0.2, -distance);
+      const change = pt.clone().project(camera).distanceTo(pt.project(lens));
+      if (distance === 3) assert.ok(change < 1e-8);
+      else assert.ok(change > 1e-4);
+    }
+  }
+});
+test('a new board snapshot retires removed references and preserves the last good run on failure', async () => {
+  const cwd = process.cwd();
+  try {
+    process.chdir(mkdtempSync(join(tmpdir(), 'studio-boards-')));
+    const dir = await publishBoards('boards-A', async (d) => writeFileSync(d + '/prior.jpg', 'old'));
+    await assert.rejects(
+      publishBoards('boards-A', async () => {
+        throw Error('stopped');
+      }),
+    );
+    assert.ok(existsSync(dir + '/prior.jpg'));
+    await publishBoards('boards-A', async (d) => writeFileSync(d + '/sheet.jpg', 'new'));
+    assert.deepEqual(readdirSync(dir).sort(), ['manifest.json', 'sheet.jpg']);
+    assert.equal(readdirSync('out/history').length, 1);
+  } finally {
+    process.chdir(cwd);
+  }
+});

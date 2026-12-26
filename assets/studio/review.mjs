@@ -84,7 +84,10 @@ if (expectedSrt || opt.srt || fs.existsSync(srt)) {
     );
 }
 if (a) {
-  check(Math.abs(Number(a.duration) - total / fps) <= Math.max(0.04, 1 / fps), 'Audio duration mismatch');
+  check(
+    Math.abs(Number(a.duration) - total / fps) <= Math.max(0.04, 1 / fps),
+    'Audio duration mismatch',
+  );
   check(
     Math.abs(Number(a.start_time) - Number(v.start_time)) <= 1 / fps,
     'Stream start offset exceeds one frame',
@@ -93,6 +96,13 @@ if (a) {
 const hash = createHash('sha256');
 for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
 const sha = hash.digest('hex');
+const sidecar = path.join(meta.dir, meta.name + '.quality.json');
+if (fs.existsSync(sidecar)) {
+  const quality = read(sidecar);
+  if (quality.sha256 === sha)
+    events.push(...quality.events.filter((e) => e.frame >= first && e.frame < last));
+  else console.warn('Skipped quality notes from a different movie.');
+}
 const out = path.resolve(opt.out ?? path.join('out', 'review-' + sha.slice(0, 10)));
 fs.mkdirSync(out, { recursive: true });
 const identity = path.join(out, 'source.sha256');
@@ -239,7 +249,9 @@ const pts = execFileSync(
   .split(/\r?\n/)
   .map(Number)
   .sort((x, y) => x - y);
-const irregular = pts.findIndex((t, i) => !Number.isFinite(t) || Math.abs((t - pts[0]) * fps - i) > 0.04);
+const irregular = pts.findIndex(
+  (t, i) => !Number.isFinite(t) || Math.abs((t - pts[0]) * fps - i) > 0.04,
+);
 check(irregular === -1, 'Uneven presentation timing near local frame ' + irregular);
 const wanted = new Set();
 function choose(nums) {
@@ -324,7 +336,9 @@ const stills = spawnSync(
   { cwd: out, stdio: 'inherit' },
 );
 if (stills.status !== 0) throw stills.error ?? Error('Could not extract review frames');
-const pictures = new Map(wantedFrames.map((n, i) => [n, 'image-' + String(i).padStart(6, '0') + '.jpg']));
+const pictures = new Map(
+  wantedFrames.map((n, i) => [n, 'image-' + String(i).padStart(6, '0') + '.jpg']),
+);
 for (const name of pictures.values())
   requireOK(fs.statSync(path.join(out, name)).size, 'Missing review image ' + name);
 console.log(
@@ -357,7 +371,8 @@ function strip(frames) {
 function sheet(items) {
   return items
     .map(
-      (row) => `<article><b>${esc(row.id ?? row.label)}</b> ${esc(row.beat)}${strip(row.frames)}</article>`,
+      (row) =>
+        `<article><b>${esc(row.id ?? row.label)}</b> ${esc(row.beat)}${strip(row.frames)}</article>`,
     )
     .join('');
 }
