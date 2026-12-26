@@ -27,6 +27,25 @@ test('a rigid turn preserves bone lengths while a stretched socket is flagged', 
 });
 
 const shot = { id: 'A', stage: 'portrait', frames: 12, body: [[0, 0, 0, 0, 0]] };
+test(
+  'portrait reports a missed target and discontinuous cut at absolute frame numbers',
+  {
+    skip: !existsSync('checks/portrait.mjs'),
+  },
+  async () => {
+    const takes = [
+      { ...shot, frames: 3 },
+      { ...shot, id: 'B', frames: 3, offset: 3, performance: { gaze: [[0, 1, 1]] } },
+    ];
+    const film = { shots: takes, width: 320, height: 180, fps: 24, seed: 0 };
+    const report = await preflight(film, timeline(film).cuts);
+    assert.equal(report.shots.B.limitedFrames, 3);
+    assert.ok(
+      report.events.some((e) => e.frame === 3 && e.title.startsWith('Performance discontinuity')),
+    );
+    assert.ok(report.events.some((e) => e.frame >= 3 && e.title.startsWith('Eye target')));
+  },
+);
 test('a bad emotion, malformed body, gaze or exposure identifies the shot before browser launch', () => {
   for (const error of [
     { performance: { beats: [{ at: 0, mood: 'concerned' }] } },

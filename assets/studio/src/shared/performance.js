@@ -213,26 +213,32 @@ const normalize = (name) =>
     .replace(/[._ -]r$/, 'right')
     .replace(/[^a-z0-9]/g, '');
 
+function emptyShapes(m) {
+  const g = m.geometry,
+    rest = g.attributes.position;
+  const morphs = Object.keys(m.morphTargetDictionary ?? {}),
+    empty = [];
+  for (const name of morphs) {
+    const a = g.morphAttributes.position?.[m.morphTargetDictionary[name]];
+    let moves = false;
+    for (let i = 0; a && i < a.count && !moves; i++) {
+      const x = a.getX(i) - (g.morphTargetsRelative ? 0 : rest.getX(i));
+      const y = a.getY(i) - (g.morphTargetsRelative ? 0 : rest.getY(i));
+      const z = a.getZ(i) - (g.morphTargetsRelative ? 0 : rest.getZ(i));
+      moves = x * x + y * y + z * z > 1e-16;
+    }
+    if (!moves) empty.push(name);
+  }
+  return empty;
+}
+
 // Optional one-time inspection. A named position target may be empty on export.
 export function inspectFace(root) {
   const meshes = [];
   root.traverse((m) => {
     if (!m.isMesh) return;
-    const g = m.geometry,
-      rest = g.attributes.position;
     const morphs = Object.keys(m.morphTargetDictionary ?? {}),
-      empty = [];
-    for (const name of morphs) {
-      const a = g.morphAttributes.position?.[m.morphTargetDictionary[name]];
-      let moves = false;
-      for (let i = 0; a && i < a.count && !moves; i++) {
-        const x = a.getX(i) - (g.morphTargetsRelative ? 0 : rest.getX(i));
-        const y = a.getY(i) - (g.morphTargetsRelative ? 0 : rest.getY(i));
-        const z = a.getZ(i) - (g.morphTargetsRelative ? 0 : rest.getZ(i));
-        moves = x * x + y * y + z * z > 1e-16;
-      }
-      if (!moves) empty.push(name);
-    }
+      empty = emptyShapes(m);
     const materials = [m.material]
       .flat()
       .filter(Boolean)
@@ -305,9 +311,7 @@ export function bindFace(
   }
   root.traverse((node) => {
     if (!node.morphTargetDictionary || !include(node)) return;
-    const empty = node.geometry?.attributes?.position
-      ? new Set(inspectFace({ traverse: (fn) => fn(node) })[0]?.empty)
-      : new Set();
+    const empty = new Set(node.geometry?.attributes?.position ? emptyShapes(node) : []);
     const target = node.morphTargetInfluences,
       seen = new Set();
     for (const [name, i] of Object.entries(node.morphTargetDictionary)) {

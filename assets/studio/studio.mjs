@@ -49,7 +49,7 @@ if (
     (opts.frame !== undefined || opts.samples !== undefined || opts.count !== undefined || opts.denoise))
 )
   throw Error(
-    'Usage: node studio.mjs check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64]',
+    'Usage: node studio.mjs check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise]',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
 if (opts.draft && trace) throw Error('Draft is only for WebGL');
@@ -427,7 +427,8 @@ async function exportFilm(url) {
             '-i',
             name + '.png',
             '-vf',
-            'format=yuv444p,nlmeans=s=12:p=5:r=11,format=rgb24',
+            // Return a little raw detail to avoid erasing the iris, pores and hairline.
+            "format=yuv444p,split[raw][src];[src]nlmeans=s=2.4:p=3:r=7[clean];[clean][raw]blend=all_expr='0.82*A+0.18*B',format=rgb24",
             '-frames:v',
             '1',
             name + '-filtered.png',
