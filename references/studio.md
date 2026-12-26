@@ -21,6 +21,8 @@ Preview serves on an ephemeral loopback port. Use the managed window on NVIDIA s
 
 ## Human close-up and visual comparison
 
+Use `node "<skill-dir>/scripts/create.mjs" "Fern Express" --performer` for [full-body character animation, a physics bake and 4K path tracing](performer.md). The GLB and motion are included. Only reconstruction and re-simulation require the optional forge install.
+
 Use `node "<skill-dir>/scripts/create.mjs" "Portrait Study" --portrait` with a fresh folder to start with the five-second silent scene *The Return*. Install and run the same commands as above. The sample includes a CC0 actor, a generated design sheet, source notice and editable performance keys. The default starter keeps the ten-second robot scene and its audio. See [Faces, references and light](performance.md) before adapting either.
 
 For portrait projects, open **Character Studio** in the screening room to inspect the actor and export the fitted rig. For new turnarounds or acting panels see [fitting and expression capture](character-studio.md). The saved example does not require the optional detector.

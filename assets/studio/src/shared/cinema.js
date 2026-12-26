@@ -76,7 +76,8 @@ export function cinema(renderer, scene, camera, direct) {
         quad.material = quad.userData.passes[0];
         for (const step of exposureSamples(timing, lens)) {
           camera.projectionMatrix.copy(buffer);
-          direct(step);
+          const focus = direct(step)?.focus;
+          if (Number.isFinite(focus) && focus > 0) step.focus = focus;
           const base = camera.position.clone();
           buffer.copy(camera.projectionMatrix);
           shiftLens(camera, step);

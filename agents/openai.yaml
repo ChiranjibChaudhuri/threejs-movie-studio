@@ -1,4 +1,4 @@
 interface:
   display_name: "Three.js Movie Studio"
-  short_description: "Direct 3D films with facial acting, lens effects and render checks"
+  short_description: "Animate 3D characters with physics, facial acting and 4K tracing"
   default_prompt: "Use $threejs-movie-studio to develop my idea or screenplay into an animated film. Ask how much creative control I want for this project."

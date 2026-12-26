@@ -1,0 +1,12 @@
+{
+  "name": "character-forge",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "0.19.3",
+    "@gltf-transform/core": "4.2.1",
+    "isosurface": "1.0.0",
+    "onnxruntime-node": "1.22.0",
+    "pngjs": "7.0.0"
+  }
+}

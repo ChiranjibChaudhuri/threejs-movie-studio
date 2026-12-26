@@ -7,8 +7,9 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [, , variant, mode] = process.argv;
-if (!['default', 'portrait'].includes(variant) || (mode !== undefined && mode !== '--gpu'))
-  throw Error('Use smoke.mjs default|portrait [--gpu]');
+if (!['default', 'portrait', 'performer'].includes(variant) || (mode !== undefined && mode !== '--gpu'))
+  throw Error('Use smoke.mjs default|portrait|performer [--gpu]');
+const performer = variant === 'performer';
 const portrait = variant === 'portrait';
 const cwd = join(mkdtempSync(join(tmpdir(), 'studio-ci-')), 'Movie');
 const run = (...args) => execFileSync(process.execPath, args, { cwd, stdio: 'inherit' });
@@ -20,7 +21,11 @@ const npm = (...args) =>
   });
 execFileSync(
   process.execPath,
-  [fileURLToPath(new URL('create.mjs', import.meta.url)), cwd, ...(portrait ? ['--portrait'] : [])],
+  [
+    fileURLToPath(new URL('create.mjs', import.meta.url)),
+    cwd,
+    ...(portrait || performer ? ['--' + variant] : []),
+  ],
   { stdio: 'inherit' },
 );
 const install = ['ci', '--ignore-scripts', '--no-audit', '--no-fund'];
@@ -49,13 +54,38 @@ if (portrait) {
   if (mode === '--gpu')
     run('studio.mjs', 'trace', ...width, '--frame', '52', '--count', '3', '--samples', '8', '--denoise');
 }
+if (performer) {
+  const data = load('out/check-film-3840x2160.json').shots.Catch;
+  assert.ok(data.contactError < 0.001 && data.footDrift < 0.001);
+  if (mode === '--gpu') {
+    npm('--prefix', 'trace', ...install);
+    run(
+      'studio.mjs',
+      'trace',
+      ...width,
+      '--frame',
+      '25',
+      '--count',
+      '2',
+      '--samples',
+      '4',
+      '--tiles',
+      '2',
+      '--sharp',
+    );
+  }
+  if (mode !== '--gpu') {
+    delete first.lens;
+    save();
+  }
+}
 const flags = mode === '--gpu' ? width : [...width, '--software'];
 if (!process.env.CI || existsSync('/usr/bin/google-chrome')) console.log('Using installed browser');
 else run('node_modules/playwright-core/cli.js', 'install', 'chromium');
 run('studio.mjs', 'boards', ...flags);
 const folder = 'out/boards-film-320x180';
-if (portrait) {
-  assert.ok(existsSync(join(cwd, folder, 'Doorway-study.jpg')));
+if (portrait || performer) {
+  assert.ok(existsSync(join(cwd, folder, first.id + '-study.jpg')));
   delete first.study;
   first.frames = 5;
   first.offset = 26;
@@ -74,7 +104,7 @@ const report = load(
   'out/' + readdirSync(join(cwd, 'out')).find((x) => x.startsWith('review-')) + '/audit.json',
 );
 assert.deepEqual(report.failures, []);
-assert.equal(report.decoded, portrait ? 5 : 12);
+assert.equal(report.decoded, portrait || performer ? 5 : 12);
 assert.equal(report.sha256, load('out/film-320x180.quality.json').sha256);
 if (mode !== '--gpu') {
   assert.equal(report.rendering.gpu.vendor, 'software');

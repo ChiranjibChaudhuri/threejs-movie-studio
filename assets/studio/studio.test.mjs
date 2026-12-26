@@ -11,6 +11,8 @@ import { publishBoards } from './boards.mjs';
 import { timeline } from './src/timeline.js';
 import { preflight } from './quality.mjs';
 import { skeletonCheck } from './src/measure.js';
+import { traceGrid } from './grid.mjs';
+import { twoBone, positionOf } from './src/shared/kinematics.js';
 import { thermalReading, thermalMonitor } from './thermal.mjs';
 
 test('only actual driver slowdown paces frames, with one pause per active reading', async () => {
@@ -203,4 +205,30 @@ test('a new board snapshot retires removed references and preserves the last goo
     process.chdir(cwd);
   }
 });
+test('trace grids cover a native frame and reject partial tiles', () => {
+  assert.deepEqual(traceGrid(3840, 2160), { side: 2, count: 4, w: 1920, h: 1080, bounces: 3 });
+  assert.equal(traceGrid(480, 270).count, 1);
+  assert.equal(traceGrid(3840, 2160, 4, 7).bounces, 7);
+  for (const side of [0, 1.5, 7, 9]) assert.throws(() => traceGrid(1920, 1080, side));
+  assert.throws(() => traceGrid(1920, 1080, 1, 0));
+});
+test('two-bone reach handles a rotated parent, overreach and degenerate poles', () => {
+  const base = new T.Group(),
+    a = new T.Bone(),
+    b = new T.Bone(),
+    c = new T.Bone();
+  base.add(a);
+  a.add(b);
+  b.add(c);
+  b.position.y = 1;
+  c.position.x = 1;
+  base.rotation.x = 0.29;
+  for (const x of [1.7, 0, 4, -1.9]) {
+    const target = new T.Vector3(x, 0, 0);
+    const miss = twoBone(a, b, c, target, target);
+    assert.ok(Math.abs(miss - Math.max(0, Math.abs(x) - 2)) < 1e-5);
+    assert.ok(Math.abs(positionOf(c).distanceTo(positionOf(b)) - 1) < 1e-6);
+  }
+});
+if (existsSync('checks/performer.test.mjs')) await import('./checks/performer.test.mjs');
 if (existsSync('checks/casting.test.mjs')) await import('./checks/casting.test.mjs');

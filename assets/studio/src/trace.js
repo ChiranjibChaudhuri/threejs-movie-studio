@@ -21,14 +21,14 @@ async function bounded(work, operation) {
 }
 
 // Keep the device and compiled renderer for a sequence. Each pose gets a rebuilt BVH.
-async function openSession(shot, samples) {
+async function openSession(shot, samples, grid) {
   const { film, width, height, policy } = await (await fetch('/config.json')).json();
   const stage = await import('./stages/' + shot.stage + '.js');
   if (!stage.buildTrace)
     throw Error('Stage ' + shot.stage + ' must export buildTrace for a WebGPU proof');
   if (!navigator.gpu) throw Error('No WebGPU adapter available. Use regular boards.');
   const renderer = new T.WebGPURenderer({ powerPreference: policy.powerPreference });
-  renderer.setSize(width, height);
+  renderer.setSize(grid.w, grid.h);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
   document.body.append(renderer.domElement);
@@ -50,7 +50,7 @@ async function openSession(shot, samples) {
     dynamicLowRes: false,
     minSamples: 0,
     maxSamples: samples,
-    maxBounces: 3,
+    maxBounces: grid.bounces,
   });
   return {
     renderer,
@@ -67,20 +67,35 @@ async function openSession(shot, samples) {
   };
 }
 let session;
-window.traceStill = async ({ shot, frame, samples }) => {
+window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
   const start = performance.now();
   const warm = !!session;
-  session ??= await openSession(shot, samples);
+  session ??= await openSession(shot, samples, grid);
   const { renderer, tracer, device, gpu, stage, film, width, height, check } = session;
   check();
   const args = { renderer, width, height, seed: film.seed, ...timing(shot, frame, film.fps) };
-  if (!session.take?.poseFrame) {
-    session.take = await bounded(stage.buildTrace(args), 'Stage setup');
-  } else session.take.poseFrame(args);
+  if (tile === 0) {
+    if (grid.side > 1) session.take?.camera.clearViewOffset();
+    if (!session.take?.poseFrame) {
+      session.take = await bounded(stage.buildTrace(args), 'Stage setup');
+    } else session.take.poseFrame(args);
+  }
   const { scene, camera } = session.take;
+  if (grid.side > 1) {
+    if (!camera.isPerspectiveCamera) throw Error('Use --tiles 1 for a custom or orthographic camera');
+    camera.setViewOffset(
+      width,
+      height,
+      (tile % grid.side) * grid.w,
+      Math.floor(tile / grid.side) * grid.h,
+      grid.w,
+      grid.h,
+    );
+  }
   scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
-  await bounded(tracer.setScene(scene, camera), 'Scene compilation');
+  if (tile === 0) await bounded(tracer.setScene(scene, camera), 'Scene compilation');
+  else tracer.updateCamera();
   tracer.reset();
   const setupSeconds = (performance.now() - start) / 1000;
   let counts,
