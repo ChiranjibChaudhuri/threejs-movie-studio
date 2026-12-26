@@ -11,7 +11,7 @@
       "frames": 120,
       "lighting": { "key": 0.6177, "fill": 0.72, "rim": 0.86, "environment": 0.17 },
       "breathing": { "amplitude": 0.0024, "period": 3.9, "phase": 0.35 },
-      "lens": { "samples": 4, "focus": 0.837, "aperture": 0.0011, "shutter": 110 },
+      "lens": { "samples": 4, "focus": 0.837, "aperture": 0.0011, "shutter": 110, "skinRadius": 0.0028 },
       "beat": "He looks up from the floor. A face he thought he would never see again.",
       "study": {
         "reference": "Rowan.png",

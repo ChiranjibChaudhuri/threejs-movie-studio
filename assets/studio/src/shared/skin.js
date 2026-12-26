@@ -14,17 +14,22 @@ export const rowanMask = `
   float sideEye = front * smoothstep(.035,.046,x) * (1.-smoothstep(.05,.069,x))
       * (1.-smoothstep(.007,.018,abs(p.y-1.827)));
   float pinch = front * (1.-smoothstep(.003,.015,x)) * (1.-smoothstep(.007,.02,abs(p.y-1.848)));
-  float arc = p.y - .007*cos(38.*p.x) + .00048*sin(260.*p.x);
-  float fold = brow * drive.x * sin(arc*946.)
+  float arc = p.y - .006*cos(38.*p.x) + .00042*sin(255.*p.x + 90.*p.y);
+  float fold = brow * drive.x * (.57*sin(arc*931.)+.24*sin(arc*1572.+p.x*50.))
       + pinch * drive.y * sin(1050.*x + p.y*127.)
       + sideEye * drive.z * sin((p.y-.32*x)*1390.);
 `;
 
 export function skinResponse(material, mask = rowanMask) {
   const drive = { value: new T.Vector3() };
+  const encodeSkin = { value: false };
+  material.onBeforeRender = (renderer) => {
+    encodeSkin.value = !!renderer.getRenderTarget()?.texture.userData.skinDepth;
+  };
   material.customProgramCacheKey = () => 'skin-v2:' + mask;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.drive = drive;
+    shader.uniforms.encodeSkin = encodeSkin;
     shader.vertexShader =
       'varying vec3 vRest;\n' +
       shader.vertexShader.replace(
@@ -45,8 +50,12 @@ export function skinResponse(material, mask = rowanMask) {
     `,
     );
     shader.fragmentShader =
-      'varying vec3 vRest;uniform vec3 drive;\n' +
+      'varying vec3 vRest;uniform vec3 drive;uniform bool encodeSkin;\n' +
       shader.fragmentShader
+        .replace(
+          '#include <opaque_fragment>',
+          '#include <opaque_fragment>\nif(encodeSkin)gl_FragColor.a=-vViewPosition.z;',
+        )
         .replace('#include <lights_physical_pars_fragment>', scattering)
         .replace(
           '#include <roughnessmap_fragment>',

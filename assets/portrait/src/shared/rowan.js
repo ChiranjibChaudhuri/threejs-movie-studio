@@ -95,8 +95,11 @@ function makeEyes(renderer, head, random) {
         const ring = 1 - 0.43 * T.MathUtils.smoothstep(r, 0.35, 0.424);
         return [(41 + t) * ring, (22 + 0.6 * t) * ring, (18 + 0.32 * t) * ring];
       }
-      const c = 126 - 64 * Math.min(1, r * r) - 25 * y;
-      return [c + 12, c, c - 10];
+      // Limbal shadow and warmer sclera near the corners.
+      const edge = T.MathUtils.smoothstep(r, 0.49, 0.92);
+      const c =
+        115 - 56 * Math.min(1, r * r) - 27 * y - (1 - T.MathUtils.smoothstep(r, 0.424, 0.5)) * 23;
+      return [c + 10 + edge * 8, c, c - 8];
     },
     'map',
   );
@@ -105,9 +108,10 @@ function makeEyes(renderer, head, random) {
   for (let i = 0; i < normal.count; i++)
     uv.setXY(i, 0.5 + 0.493 * normal.getX(i), 0.5 + 0.493 * normal.getY(i));
   const mat = surface(new T.MeshStandardMaterial({ map: iris }), 'cornea', {
-    clearcoat: 0.52,
-    roughness: 0.105,
-    specularIntensity: 0.86,
+    clearcoat: 0.38,
+    clearcoatRoughness: 0.13,
+    roughness: 0.135,
+    specularIntensity: 0.62,
   });
   const eyes = [-1, 1].map((s) => {
     const eye = new T.Mesh(globe, mat);

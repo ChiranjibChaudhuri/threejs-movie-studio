@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { timeline, timing } from './timeline.js';
+import { webglIdentity, verifyGpu } from './shared/gpu.js';
 
 const $ = (s) => document.querySelector(s);
 const fail = (error) => {
@@ -8,14 +9,15 @@ const fail = (error) => {
 };
 window.addEventListener('unhandledrejection', (e) => fail(e.reason));
 window.addEventListener('error', (e) => fail(e.message));
-const { film, width, height, capture } = await (await fetch('/config.json')).json();
+const { film, width, height, capture, policy } = await (await fetch('/config.json')).json();
 const { cuts, subs, frames, tracks } = timeline(film);
 const renderer = new T.WebGLRenderer({
   canvas: $('canvas'),
   antialias: true,
-  powerPreference: 'high-performance',
+  powerPreference: policy.powerPreference ?? 'default',
   preserveDrawingBuffer: capture,
 });
+window.studioGpu = verifyGpu(webglIdentity(renderer.getContext()), policy);
 renderer.setSize(width, height, false);
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.08;
@@ -63,7 +65,8 @@ if (capture) {
     cc = $('#cc');
   const sound = tracks.length ? new Audio('/mix.m4a') : null;
   $('h1').textContent = document.title = film.title;
-  $('#info').textContent = width + ' × ' + height + '   /   ' + film.fps + ' FPS';
+  $('#info').textContent =
+    width + ' × ' + height + '   /   ' + film.fps + ' FPS · ' + window.studioGpu.vendor.toUpperCase();
   cuts.forEach((c) => select.add(new Option(c.shot.id, c.start)));
   seek.max = frames - 1;
   let cursor = 0,

@@ -2,6 +2,16 @@
 
 For a new human close-up run `node "<skill-dir>/scripts/create.mjs" "New take" --portrait`. From the new project run `npm ci --ignore-scripts`, `npm test` and `npm run check`. The default starter still supports its original audio and captions. Work in a copy when moving an existing production to version 2. Keep the original film, media, cast, stage logic and approved exports. Merge the shared modules and CLI together. Verify one shot before migrating more.
 
+## Choose and verify hardware
+
+Run `npm run gpu` to inspect the managed browser's WebGL renderer and WebGPU adapter in `out/gpu.json`. Automatic mode requests a high-performance browser process and context. On Windows it also checks the local NVIDIA driver utility when present. When the studio detects an NVIDIA GPU it verifies the active vendor on the created WebGL context or WebGPU device before rendering. An unexpected fallback stops the export. Browser sessions are temporary and leave global graphics settings unchanged.
+
+- To require NVIDIA explicitly use `npm run render -- --gpu nvidia --encoder nvenc`. On NVIDIA, automatic encoding tests FFmpeg's H.264 NVENC support at the target dimensions. If the probe fails it reports a switch to libx264. An explicit NVENC request fails rather than switching encoders. Use `--encoder x264` for the portable software encoder. The rendering and video encoding decisions are independent.
+- `--gpu default` lets the system choose the adapter. For software WebGL use `--software` or `--gpu software`. Software mode cannot trace. Windows systems with a detected NVIDIA card open a managed browser for preview. Use `--serve-only` if a different process will open the local URL. A regular browser may select a different GPU and fail verification.
+- Verify actual hardware in the board manifest, traced frame metadata, or the MP4's `.quality.json` and review. Browser and driver identifiers may be redacted. Model names come from browser inventory only when the reported vendor has one matching device. On multi-card systems the vendor check cannot select a specific card of the same make. GPU identity, driver when available and encoder settings enter the picture cache key.
+- The tracer runs WebGPU compute shaders. Adapter selection alone cannot demonstrate use of dedicated RT cores. Compare the same shot, resolution, sample count and bounce settings. Report cold and reused-device times and distinguish tracing time from file writing and encoding.
+- On a single NVIDIA card with supported driver telemetry, the CLI samples `nvidia-smi` every five seconds during capture. A positive software or hardware thermal slowdown flag triggers a warning and a bounded 1.5 second rest before another frame. The report records peak sampled temperature, slowdown samples and pause duration. Driver limits remain in control. Treat timings under thermal slowdown as variable. For long productions, use low-resolution or draft boards first and reserve tracing for selected frames.
+
 ## Direct a performance
 
 - Each portrait shot uses a `performance` track and a `body` track. See [performance](performance.md) for poses and speech. Key time is continuous seconds including the shot offset. Do not rebase one track without the others.
@@ -17,7 +27,7 @@ A portrait shot can contain the following fields.
 ```json
 {
   "lighting": {"key":0.62, "fill":0.72, "rim":0.86, "environment":0.17, "yaw":0},
-  "lens": {"samples":4, "focus":0.837, "aperture":0.0011, "shutter":110}
+  "lens": {"samples":4, "focus":0.837, "aperture":0.0011, "shutter":110, "skinRadius":0.0028}
 }
 ```
 
@@ -25,7 +35,9 @@ Use `lighting.hdr` with a project-local equirectangular Radiance file such as `/
 
 The two starter stages use the same thin-lens and temporal sampling code. Focus is axial distance from the camera. Aperture is a radius in scene units. Shutter is degrees of a frame from 0 to 360. Use 2–64 samples when either blur is enabled. A centered shutter samples the rig, camera and action between integer frames, clamping at each cut. Samples combine in a floating-point linear buffer before display conversion. For another perspective stage call `cinema(renderer,scene,camera,direct)` and use the returned draw and dispose methods. The direct function must pose the entire scene at fractional times without rendering. Release the stage's own resources separately.
 
-Preview and `--draft` skip lens sampling. Draft boards and renders have a separate filename suffix. Inspect the full render to judge softness and highlights. Increase samples if the motion breaks into multiple outlines. Reduce the aperture if the far eye loses focus accidentally.
+Set `skinRadius` in world units. On the metre-scale portrait the default 0.0028 applies a 2.8 mm screen-space diffusion profile. The WebGL skin shader marks skin depth in a floating-point target. Two linear-light passes spread red further than blue, reject other surfaces and limit smoothing across depth edges. This models visible surface diffusion. It cannot reconstruct transport through hidden tissue. Set the radius to zero to inspect the underlying surface.
+
+Preview and `--draft` skip lens sampling and screen-space diffusion. Draft boards and renders have a separate filename suffix. Inspect the full render to judge softness and highlights. Increase samples if the motion breaks into multiple outlines. Reduce the aperture if the far eye loses focus accidentally.
 
 ## Direct from images
 
@@ -41,7 +53,7 @@ npm --prefix ./trace ci --ignore-scripts
 npm run trace -- --shot Doorway --frame 52 --count 3 --width 320 --samples 32 --denoise
 ```
 
-Count defaults to 1. A larger count must fit the selected shot. Each frame starts with new GPU state and writes its raw PNG and metadata. A sequence adds a silent H.264 MP4 at the edit frame rate. Filtering uses FFmpeg non-local means for separate PNGs and light spatial and temporal smoothing on the filtered sequence. Compare against the raw frames for ghosting and lost texture. Low samples can still look grainy. The path tracer evaluates an instantaneous pose and does not integrate the WebGL shutter. Use [rendering options](rendering.md) for supported stages and limitations.
+Count defaults to 1. A larger count must fit the selected shot. The portrait reuses its renderer, actor and device within the sequence. Each pose rebuilds acceleration structures, resets accumulation and verifies minimum samples per pixel. Custom stages without a `poseFrame` callback reload for each frame. Every frame writes its raw PNG and metadata. A sequence adds a silent H.264 MP4 at the edit frame rate. Filtering uses FFmpeg non-local means for separate PNGs and light spatial and temporal smoothing on the filtered sequence. Compare against the raw frames for ghosting and lost texture. Low samples can still look grainy. The path tracer evaluates an instantaneous pose and does not integrate the WebGL shutter. Use [rendering options](rendering.md) for supported stages and limitations.
 
 ## Verify before delivery
 

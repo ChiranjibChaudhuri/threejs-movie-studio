@@ -138,7 +138,7 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
   key.shadow.bias = -0.00011;
   key.shadow.radius = 3;
   if (!trace && !matched) scene.add(key, key.target);
-  const tracks = new Map();
+  const tracks = new WeakMap();
   function direct({ shot, time }) {
     if (!tracks.has(shot))
       tracks.set(shot, {
@@ -157,7 +157,7 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
 export async function buildTrace(options) {
   const { scene, camera, direct } = await setup({ ...options, lighting: options.shot.lighting }, true);
   direct(options);
-  return { scene, camera };
+  return { scene, camera, poseFrame: direct };
 }
 
 export async function build(options) {

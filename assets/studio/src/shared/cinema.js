@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { exposureSamples, lensSettings } from './direction.js';
+import { diffusionPass } from './diffusion.js';
 
 // An off-axis thin lens. A point on the focus plane stays at the same pixel.
 export function shiftLens(camera, { dx, dy, focus }) {
@@ -14,7 +15,7 @@ export function shiftLens(camera, { dx, dy, focus }) {
 // Keep samples linear and transform to the display once after averaging.
 // The stage must set the absolute camera pose and actor state on every evaluation.
 export function cinema(renderer, scene, camera, direct) {
-  let frame, sum, screen, quad, ortho;
+  let frame, sum, screen, quad, ortho, diffusion;
   const uniforms = { picture: { value: null }, weight: { value: 1 } };
   function init() {
     if (
@@ -53,12 +54,15 @@ export function cinema(renderer, scene, camera, direct) {
   return {
     draw(timing) {
       const lens = lensSettings(timing.shot.lens);
-      if (lens.samples === 1) {
+      if (lens.samples === 1 && !lens.skinRadius) {
         direct(timing);
         renderer.render(scene, camera);
         return;
       }
       if (!frame) init();
+      frame.texture.userData.skinDepth = !!lens.skinRadius;
+      if (lens.skinRadius && !diffusion)
+        diffusion = diffusionPass(frame.width, frame.height, quad.userData.passes[0].vertexShader);
       const previous = renderer.getRenderTarget(),
         auto = renderer.autoClear;
       const color = renderer.getClearColor(new T.Color()),
@@ -80,7 +84,10 @@ export function cinema(renderer, scene, camera, direct) {
           renderer.autoClear = true;
           renderer.render(scene, camera);
           camera.position.copy(base);
-          uniforms.picture.value = frame.texture;
+          uniforms.picture.value = lens.skinRadius
+            ? diffusion.apply(renderer, screen, quad, ortho, frame.texture, lens.skinRadius, camera)
+            : frame.texture;
+          quad.material = quad.userData.passes[0];
           uniforms.weight.value = 1 / lens.samples;
           renderer.autoClear = false;
           renderer.setRenderTarget(sum);
@@ -103,6 +110,7 @@ export function cinema(renderer, scene, camera, direct) {
     dispose() {
       if (!frame) return;
       frame.dispose();
+      diffusion?.dispose();
       sum.dispose();
       quad.geometry.dispose();
       quad.userData.passes.forEach((m) => m.dispose());

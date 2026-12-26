@@ -1,6 +1,7 @@
 import * as T from 'three/webgpu';
 import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { timing } from './timeline.js';
+import { webgpuIdentity, verifyGpu } from './shared/gpu.js';
 
 async function bounded(work, operation) {
   let timer;
@@ -19,15 +20,14 @@ async function bounded(work, operation) {
   }
 }
 
-// A single posed scene, with no accumulation shared across animation frames.
-window.traceStill = async ({ shot, frame, samples }) => {
-  const { film, width, height } = await (await fetch('/config.json')).json();
+// Keep the device and compiled renderer for a sequence. Each pose gets a rebuilt BVH.
+async function openSession(shot, samples) {
+  const { film, width, height, policy } = await (await fetch('/config.json')).json();
   const stage = await import('./stages/' + shot.stage + '.js');
   if (!stage.buildTrace)
     throw Error('Stage ' + shot.stage + ' must export buildTrace for a WebGPU proof');
   if (!navigator.gpu) throw Error('No WebGPU adapter available. Use regular boards.');
-  const start = performance.now();
-  const renderer = new T.WebGPURenderer();
+  const renderer = new T.WebGPURenderer({ powerPreference: policy.powerPreference });
   renderer.setSize(width, height);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -35,6 +35,7 @@ window.traceStill = async ({ shot, frame, samples }) => {
   await bounded(renderer.init(), 'WebGPU initialization');
   if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU unavailable. Use regular boards.');
   const device = renderer.backend.device;
+  const gpu = verifyGpu(webgpuIdentity(device.adapterInfo), policy);
   let fault;
   device.addEventListener('uncapturederror', (event) => {
     fault = event.error;
@@ -42,15 +43,6 @@ window.traceStill = async ({ shot, frame, samples }) => {
   device.lost.then((info) => {
     fault = Error('WebGPU device lost: ' + info.message);
   });
-  const { scene, camera } = await stage.buildTrace({
-    renderer,
-    width,
-    height,
-    seed: film.seed,
-    ...timing(shot, frame, film.fps),
-  });
-  scene.updateMatrixWorld(true);
-  camera.updateMatrixWorld(true);
   const tracer = new WebGPUPathTracer(renderer);
   Object.assign(tracer, {
     renderDelay: 0,
@@ -60,13 +52,43 @@ window.traceStill = async ({ shot, frame, samples }) => {
     maxSamples: samples,
     maxBounces: 3,
   });
+  return {
+    renderer,
+    tracer,
+    device,
+    gpu,
+    stage,
+    film,
+    width,
+    height,
+    check() {
+      if (fault) throw fault;
+    },
+  };
+}
+let session;
+window.traceStill = async ({ shot, frame, samples }) => {
+  const start = performance.now();
+  const warm = !!session;
+  session ??= await openSession(shot, samples);
+  const { renderer, tracer, device, gpu, stage, film, width, height, check } = session;
+  check();
+  const args = { renderer, width, height, seed: film.seed, ...timing(shot, frame, film.fps) };
+  if (!session.take?.poseFrame) {
+    session.take = await bounded(stage.buildTrace(args), 'Stage setup');
+  } else session.take.poseFrame(args);
+  const { scene, camera } = session.take;
+  scene.updateMatrixWorld(true);
+  camera.updateMatrixWorld(true);
   await bounded(tracer.setScene(scene, camera), 'Scene compilation');
+  tracer.reset();
+  const setupSeconds = (performance.now() - start) / 1000;
   let counts,
     lastLog = 0,
     lastChange = performance.now(),
     previous = -1;
   do {
-    if (fault) throw fault;
+    check();
     tracer.renderSample();
     await bounded(device.queue.onSubmittedWorkDone(), 'GPU work');
     counts = await bounded(tracer.getSampleCountsAsync(), 'Readback');
@@ -87,9 +109,13 @@ window.traceStill = async ({ shot, frame, samples }) => {
   } while (counts.min < samples);
   tracer.renderSample();
   await bounded(device.queue.onSubmittedWorkDone(), 'Final image');
-  if (fault) throw fault;
+  check();
   return {
-    vendor: device.adapterInfo?.vendor,
+    gpu,
+    vendor: gpu.vendor,
+    setupSeconds,
+    warm,
+    reusable: !!session.take.poseFrame,
     minimum: counts.min,
     elapsedSeconds: (performance.now() - start) / 1000,
   };

@@ -11,6 +11,63 @@ import { publishBoards } from './boards.mjs';
 import { timeline } from './src/timeline.js';
 import { preflight } from './quality.mjs';
 import { skeletonCheck } from './src/measure.js';
+import { thermalReading, thermalMonitor } from './thermal.mjs';
+
+test('only actual driver slowdown paces frames, with one pause per active reading', async () => {
+  assert.equal(thermalReading('87, Not Active, Not Active').throttled, false);
+  assert.equal(thermalReading('87, N/A, N/A').throttled, null);
+  assert.equal(thermalReading('87, Active, Not Active\n60, Not Active, Not Active'), null);
+  const delays = [];
+  const monitor = thermalMonitor(
+    async () => thermalReading('88, Active, Not Active'),
+    async (ms) => delays.push(ms),
+    () => {},
+  );
+  try {
+    await monitor.snapshot();
+    await monitor.beforeFrame();
+    await monitor.beforeFrame();
+    assert.deepEqual(delays, [1500]);
+    assert.equal((await monitor.snapshot()).throttledSamples, 1);
+  } finally {
+    monitor.close();
+  }
+});
+import { gpuPolicy, verifyGpu, webglIdentity, webgpuIdentity } from './src/shared/gpu.js';
+import { selectGpu, selectEncoder } from './gpu.mjs';
+
+test('automatic NVIDIA selection checks actual render devices and blocks silent fallback', () => {
+  const policy = gpuPolicy('auto', true);
+  assert.ok(policy.args.includes('--force-high-performance-gpu'));
+  assert.equal(policy.powerPreference, 'high-performance');
+  assert.equal(gpuPolicy('nvidia').requireNvidia, true);
+  const integrated = webgpuIdentity({ vendor: 'intel' });
+  assert.throws(() => verifyGpu(integrated, policy), /NVIDIA required/);
+  assert.throws(
+    () => verifyGpu(webgpuIdentity({ vendor: 'nvidia', isFallbackAdapter: true }), policy),
+    /required/,
+  );
+  assert.throws(() => verifyGpu(webgpuIdentity({}), policy), /required/);
+  assert.equal(verifyGpu(integrated, gpuPolicy('default', true)), integrated);
+  assert.equal(verifyGpu(integrated, gpuPolicy('auto', false)), integrated);
+  const identity = webglIdentity({
+    getExtension: () => ({ UNMASKED_RENDERER_WEBGL: 4 }),
+    getParameter: (k) => (k === 4 ? 'ANGLE (NVIDIA, RTX A2000)' : 'WebKit'),
+  });
+  assert.equal(verifyGpu(identity, policy).vendor, 'nvidia');
+  assert.equal(selectEncoder('x264', identity)[1], 'libx264');
+});
+test('software sessions use independent flags and the portable codec', () => {
+  const policy = selectGpu({ software: true });
+  assert.equal(policy.requireNvidia, false);
+  assert.ok(!policy.args.includes('--force-high-performance-gpu'));
+  assert.throws(() => selectGpu({ software: true, gpu: 'nvidia' }), /Conflicting/);
+  assert.throws(() => selectGpu({ gpu: 'other' }), /--gpu/);
+  const cpu = webglIdentity({ getExtension: () => null, getParameter: () => 'ANGLE (SwiftShader)' });
+  assert.equal(verifyGpu(cpu, policy).vendor, 'software');
+  assert.equal(selectEncoder('auto', cpu)[1], 'libx264');
+  assert.throws(() => validateShot({ id: 'Test', lens: { skinRadius: -1 } }), /skinRadius/);
+});
 
 test('a rigid turn preserves bone lengths while a stretched socket is flagged', () => {
   const root = new T.Bone(),

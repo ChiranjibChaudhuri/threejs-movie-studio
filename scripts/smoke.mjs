@@ -33,6 +33,7 @@ const save = () => writeFileSync(join(cwd, 'film.json'), JSON.stringify(config))
 const { shots } = config,
   first = shots[0];
 const width = ['--width', '320'];
+if (mode === '--gpu') run('studio.mjs', 'gpu');
 if (portrait) {
   assert.equal(load('out/check-film-1920x1080.json').shots.Doorway.limitedFrames, 0);
   const mood = first.performance.beats[0].mood;
@@ -75,5 +76,11 @@ const report = load(
 assert.deepEqual(report.failures, []);
 assert.equal(report.decoded, portrait ? 5 : 12);
 assert.equal(report.sha256, load('out/film-320x180.quality.json').sha256);
+if (mode !== '--gpu') {
+  assert.equal(report.rendering.gpu.vendor, 'software');
+  assert.equal(report.rendering.encoder, 'libx264');
+}
+if (mode === '--gpu' && load('out/gpu.json').webgl.vendor === 'nvidia')
+  assert.equal(report.rendering.gpu.vendor, 'nvidia');
 assert.ok(readdirSync(join(cwd, 'out/history')).length === 1);
 console.log('Studio smoke passed', variant);

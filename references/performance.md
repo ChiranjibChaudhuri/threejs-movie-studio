@@ -14,6 +14,14 @@ Substitute the actual story, facial landmarks, pose, style, palette, surfaces an
 
 Translate the sheet into decisions. Compare brow-to-eye spacing, eye width, nose projection, jaw contour, hair and costume silhouette in neutral views. In the acting row compare pupil position, visible sclera, lid compression, cheek volume, lip corners and jaw angle, then key direction, color separation and highlight width. Change one cause at a time and rerender with the same lens. For an off-center shot inspect uncropped frames too.
 
+## Work from a character sheet and a concept frame
+
+Use the sheet to define the recurring actor. Use the concept image to define a particular composition, palette, set and light direction. For a new film, generate the sheet first when needed. Use the approved sheet as the image reference when generating that character in the scene concept. Record which views and panels define their identity. Keep both source files in the private reference folder.
+
+1. For casting, match a rigged model to the approved front, profile and three-quarter views. Render the model in comparable poses. Compare proportions, hairline, costume and expression extremes before adjusting light. A sheet alone does not supply mesh topology, skin weights or speech shapes. The example uses a separately authored CC0 GLB.
+2. For staging, block the concept's horizon, occlusion, distance, light and lens in 3D. Enter the frame's filename as the shot's `study.reference`. Use the guide's full-image coordinates for measured zones. Each study takes one image. If actor poses and scene lighting need separate comparisons, run a board pass per image, changing the zones for each. Prior snapshots stay in `out/history/`.
+3. In the bundled example, `reference/Rowan.png` combines both roles. Its upper row shows turnaround views and the lower row shows acting and lighting concepts. Inspect `reference/Rowan-prompt.txt` for the prompt and source direction. The measured portrait lighting search optimizes marked regions. Identity, staging and performance are directed by the agent and judged visually.
+
 ## Choose a starting point
 
 - **Working portrait.** Run `node "<skill-dir>/scripts/create.mjs" "Look test" --portrait`, then `npm ci --ignore-scripts`, `npm test`, `npm run check` and `npm run boards -- --width 1280` in the new folder. Compare `out/boards-film-1280x720/Doorway-study.jpg` with the uncropped PNGs. For motion use `npm run render -- --width 960`. See [studio commands](studio.md) for review and full resolution.

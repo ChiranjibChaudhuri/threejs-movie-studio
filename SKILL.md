@@ -3,7 +3,7 @@ name: threejs-movie-studio
 description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers image-guided character design, realistic faces, GLB rigs, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery.
 ---
 
-# Three.js Movie Studio 2.0
+# Three.js Movie Studio 2.1
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -25,6 +25,8 @@ For a critique, inspect the supplied video yourself. Start at the review steps b
 For character acting, close-ups, realistic materials or image-guided development, follow [Faces, references and light](references/performance.md). Match the requested style. For human leads, start with an expressive rig and inspect neutral, profile, blink and the hardest transition at the intended lens. Keep simplified characters expressive in their own visual language.
 
 - Use supplied designs first. When a new character or mood needs visual development, generate a consistent turnaround and acting or lighting sheet with available image generation. Compare actual rendered poses with the sheet. Keep reference art distinct from finished frames.
+- For an image-led production, treat the character sheet as the identity reference and the concept frame as the shot reference. Use both to direct independent 3D geometry, rigging and lighting. See [working from a sheet and a concept](references/performance.md#work-from-a-character-sheet-and-a-concept-frame).
+- On a new workstation run `npm run gpu` in the generated project before a long render. Verify the adapter actually used by the render and the encoder in its report. With NVIDIA hardware use the managed browser. Never silently substitute an integrated adapter for a requested dedicated one. See [hardware and render options](references/studio-2.md#choose-and-verify-hardware).
 - Stage what the performer notices, where the eyes land and how the face and body respond. Animate lids, brows, cheeks, jaw, lips and breath on distinct timings. Preserve agreed identity, world scale, eyelines and emotional state across cuts.
 - Prove the look in motion before scaling up. Improve geometry and rigging when silhouettes or expressions fail, texture and light when surfaces fail. For requested photographic fidelity, show the actual quality reached and identify any asset or renderer limits.
 - For cinematic environments, reference matching, ray tracing or engine choices, use [Rendering options](references/rendering.md). Default to WebGL for movies. WebGPU can trace a still or a short sequence and preserve unfiltered frames.
