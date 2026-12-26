@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { rowan } from '../shared/rowan.js';
-import { faceTrack } from '../shared/performance.js';
+import { portraitTrack } from '../shared/sculpt.js';
 import { environment } from '../shared/look.js';
 import { seeded, release, ease } from '../shared/motion.js';
 import { bodyTrack } from '../shared/direction.js';
@@ -49,22 +49,22 @@ function windowLights(scene, seed) {
     scene.add(s);
   }
   scene.background = new T.Color(0x1b2a35);
-  light(glow, 0x192e38, 0.67, 1.83, -2.25, 2.8, 2.75, 0.55);
-  light(glow, 0x5a3b2c, -0.52, 1.48, -2.15, 1.5, 1.6, 0.23);
+  light(glow, 0x243d47, 0.67, 1.83, -2.25, 2.8, 2.75, 0.55);
+  light(glow, 0x775543, -0.52, 1.48, -2.15, 1.5, 1.6, 0.23);
   light(glow, 0x283440, -0.98, 2.05, -2.4, 1.4, 2.65, 0.34);
   for (const [x, y, z, count] of [
     [-0.78, 1.89, -2, 6],
     [-0.62, 1.57, -1.5, 9],
-    [0.61, 1.77, -1.8, 8],
+    [0.61, 1.64, -1.8, 8],
     [0.85, 1.45, -2.4, 6],
     [-1.1, 1.45, -3, 5],
     [1.1, 2.03, -3.1, 4],
   ]) {
     for (let i = 0; i < count; i++) {
-      const a = x + 0.102 * ((i % 3) - 1) + random() * 0.04,
+      const a = x * (x > 0 ? 0.78 : 0.67) + 0.097 * ((i % 3) - 1) + random() * 0.04,
         b = y + 0.081 * Math.floor(i / 3) + random() * 0.03;
-      const r = 0.061 + random() * 0.068,
-        k = 0.009 + 0.075 * random() ** 3;
+      const r = 0.036 + random() * 0.057,
+        k = 0.012 + 0.095 * random() ** 3;
       const color = random() > 0.3 ? 0xff9136 : 0xffac54;
       light(disc, color, a, b, z, r, r, k);
       light(glow, color, a, b, z, r * 2.5, r * 2.5, k * 0.29);
@@ -72,7 +72,7 @@ function windowLights(scene, seed) {
   }
 }
 
-async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
+export async function setup({ renderer, width, height, seed, lighting = {}, shape }, trace = false) {
   const {
     matched = false,
     key: keyGain = 1,
@@ -84,7 +84,7 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
   } = lighting;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(20, width / height, 0.035, 8);
-  const actor = await rowan(renderer, seed);
+  const actor = await rowan(renderer, seed, undefined, shape);
   scene.add(actor.root);
   let disposeLight;
   if (trace || matched) {
@@ -116,12 +116,12 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
     panel.lookAt(0, 1.81, 0.08);
     scene.add(panel);
   }
-  softbox(0xffead9, keyGain * (trace && !matched ? 6.5 : 3.4), 0.64, 0.86, -0.51, 2.09, 0.79);
+  softbox(0xfff4e9, keyGain * (trace && !matched ? 6.5 : 3.4), 0.64, 0.86, -0.51, 2.09, 0.79);
   softbox(0xd4e3f7, fill * (trace && !matched ? 4.2 : 1.59), 0.45, 0.63, 0.49, 1.94, 0.88);
-  softbox(0xffbf88, 10.7 * rim, 0.36, 0.67, -0.44, 1.94, -0.16);
-  softbox(0x7ec8f9, 9.2 * rim, 0.32, 0.61, 0.51, 2.02, -0.21);
-  softbox(0xfff6e8, 47, 0.074, 0.057, -0.145, 1.879, 0.95);
-  const key = new T.DirectionalLight(0xffe3cf, 0.94 * keyGain);
+  softbox(0xffc78f, 9.8 * rim, 0.36, 0.67, -0.44, 1.94, -0.16);
+  softbox(0x83cafb, 8.4 * rim, 0.32, 0.61, 0.51, 2.02, -0.21);
+  softbox(0xfff6e8, 47, 0.042, 0.041, -0.085, 1.86, 0.95);
+  const key = new T.DirectionalLight(0xffeee0, 0.94 * keyGain);
   key.position.set(-0.8, 2.3, 0.78);
   key.target.position.set(0, 1.81, 0.1);
   key.castShadow = true;
@@ -142,7 +142,7 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
   function direct({ shot, time }) {
     if (!tracks.has(shot))
       tracks.set(shot, {
-        face: faceTrack(shot.performance),
+        face: portraitTrack(shot.performance),
         body: bodyTrack(shot.body, shot.breathing),
       });
     const track = tracks.get(shot);
@@ -151,7 +151,7 @@ async function setup({ renderer, width, height, seed, lighting = {} }, trace) {
     camera.position.set(0.017 - 0.049 * push, 1.822, 0.99 - 0.054 * push);
     camera.lookAt(0.008 + 0.009 * push, 1.813, 0.08);
   }
-  return { scene, camera, direct, disposeLight };
+  return { scene, camera, direct, disposeLight, actor };
 }
 
 export async function buildTrace(options) {

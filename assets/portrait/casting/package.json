@@ -1,0 +1,6 @@
+{
+  "name": "portrait-casting",
+  "private": true,
+  "scripts": { "fit": "node fit.mjs" },
+  "dependencies": { "@mediapipe/tasks-vision": "0.10.32" }
+}

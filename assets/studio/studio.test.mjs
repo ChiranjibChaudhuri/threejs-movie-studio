@@ -203,3 +203,4 @@ test('a new board snapshot retires removed references and preserves the last goo
     process.chdir(cwd);
   }
 });
+if (existsSync('checks/casting.test.mjs')) await import('./checks/casting.test.mjs');

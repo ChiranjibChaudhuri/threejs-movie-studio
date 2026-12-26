@@ -1,0 +1,36 @@
+{
+  "shape": {
+    "jaw": -3.611,
+    "cheek": -5.622,
+    "chin": -2.459,
+    "mouth": -2.555,
+    "lip": -1.982,
+    "base": -2.273,
+    "nose": -1.588,
+    "noseLength": -1.906,
+    "depth": 0.268
+  },
+  "poses": {
+    "concern": {
+      "eyeSquintRight": 0.058,
+      "mouthFrownLeft": 0.081,
+      "mouthFrownRight": 0.095,
+      "mouthPucker": 0.076,
+      "mouthStretchRight": 0.057
+    },
+    "recognition": {
+      "browInnerUp": 0.087,
+      "browOuterUpLeft": 0.346,
+      "browOuterUpRight": 0.081,
+      "mouthPucker": 0.185,
+      "jawOpen": 0.115
+    },
+    "relief": {
+      "eyeSquintRight": 0.231,
+      "mouthLeft": 0.071,
+      "mouthSmileLeft": 0.603,
+      "mouthSmileRight": 0.473,
+      "mouthStretchRight": 0.078
+    }
+  }
+}

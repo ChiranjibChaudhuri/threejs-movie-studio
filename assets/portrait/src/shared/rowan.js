@@ -5,6 +5,8 @@ import { bindFace } from './performance.js';
 import { aimEyes } from './gaze.js';
 import { surface, prepareMap } from './look.js';
 import { seeded } from './motion.js';
+import { sweater } from './knit.js';
+import { sculpt, refineHead, facialFolds } from './sculpt.js';
 import { skinResponse } from './skin.js';
 
 const V = T.Vector3;
@@ -88,38 +90,94 @@ function makeEyes(renderer, head, random) {
         y = 2 * v - 1,
         r = Math.hypot(x, y),
         a = Math.atan2(y, x);
-      if (r < 0.172) return [9, 6, 5];
+      if (r < 0.187) return [14, 10, 9];
       if (r < 0.424) {
         const grain = 11 * Math.sin(87 * a + 8 * r) + 8 * Math.cos(141 * a - 11 * r) + random() * 17;
         const t = (1 - T.MathUtils.smoothstep(r, 0.32, 0.42)) * (37 + grain + 18 * Math.sin(a * 39));
-        const ring = 1 - 0.43 * T.MathUtils.smoothstep(r, 0.35, 0.424);
-        return [(41 + t) * ring, (22 + 0.6 * t) * ring, (18 + 0.32 * t) * ring];
+        const ring = 0.73 - 0.43 * T.MathUtils.smoothstep(r, 0.318, 0.424);
+        return [(41 + t) * ring, (26 + 0.64 * t) * ring, (18 + 0.32 * t) * ring];
       }
       // Limbal shadow and warmer sclera near the corners.
       const edge = T.MathUtils.smoothstep(r, 0.49, 0.92);
       const c =
-        115 - 56 * Math.min(1, r * r) - 27 * y - (1 - T.MathUtils.smoothstep(r, 0.424, 0.5)) * 23;
+        112 - 41 * Math.min(1, r * r) - 27 * y - (1 - T.MathUtils.smoothstep(r, 0.424, 0.5)) * 23;
       return [c + 10 + edge * 8, c, c - 8];
     },
     'map',
   );
-  const globe = new T.SphereGeometry(0.0171, 64, 40);
+  const globe = new T.SphereGeometry(0.0171, 96, 64);
   const { normal, uv } = globe.attributes;
   for (let i = 0; i < normal.count; i++)
     uv.setXY(i, 0.5 + 0.493 * normal.getX(i), 0.5 + 0.493 * normal.getY(i));
+  // A rounded corneal cap over the iris. Its changing slope catches the key
+  // even when the globe is turned away from the lens.
+  const pos = globe.attributes.position;
+  for (let i = 0; i < pos.count; i++) {
+    const cap = T.MathUtils.smoothstep(normal.getZ(i), 0.868, 1);
+    pos.setZ(i, pos.getZ(i) + 0.00046 * cap * cap);
+  }
+  globe.computeVertexNormals();
   const mat = surface(new T.MeshStandardMaterial({ map: iris }), 'cornea', {
-    clearcoat: 0.38,
+    clearcoat: 0.28,
     clearcoatRoughness: 0.13,
-    roughness: 0.135,
-    specularIntensity: 0.62,
+    roughness: 0.118,
+    specularIntensity: 0.39,
   });
-  const eyes = [-1, 1].map((s) => {
-    const eye = new T.Mesh(globe, mat);
-    eye.position.set(s * 0.0316, 1.8327, 0.1311);
+  const lids = [0, 1].map(() => ({ value: new T.Vector4() }));
+  const eyes = [-1, 1].map((s, i) => {
+    const material = i ? mat.clone() : mat;
+    material.onBeforeCompile = (shader) => {
+      shader.uniforms.lids = lids[i];
+      shader.fragmentShader =
+        'uniform vec4 lids;\n' +
+        shader.fragmentShader
+          .replace(
+            '#include <map_fragment>',
+            `#include <map_fragment>
+          vec2 st=(vMapUv-.5)*2.;
+          vec2 socket=st+lids.xy;
+          float corner=smoothstep(.38,.84,abs(socket.x));
+          float shade=smoothstep(.025,.32,socket.y+lids.z+.14*corner);
+          float edge=smoothstep(.10,.35,-socket.y+lids.w+.08*corner);
+          diffuseColor.rgb*=vec3(1.,.985,.96)*(1.-.64*shade)*(1.-.52*edge)*(1.-.52*corner);
+          diffuseColor.rgb+=vec3(.048,.011,.009)*corner;
+        `,
+          )
+          .replace(
+            '#include <opaque_fragment>',
+            `
+          // Soft rectangular window on the view-facing corneal surface.
+          vec2 reflection=reflect(-normalize(vViewPosition),normal).xy;
+          vec2 pane=abs(reflection-vec2(-.236,.053));
+          float windowLight=1.-smoothstep(.022,.067,max(pane.x,pane.y*1.25));
+          float spec=1.-smoothstep(.013,.04,length(reflection-vec2(.18,-.083)));
+          outgoingLight*=1.-.34*shade-.24*corner;
+          outgoingLight+=vec3(1.,.91,.79)*(windowLight*.85+spec*.52)*(1.-.64*shade);
+          outgoingLight+=vec3(.09,.056,.028)*(1.-smoothstep(.018,.052,length(st-vec2(.08,.096))));
+          #include <opaque_fragment>`,
+          );
+    };
+    const eye = new T.Mesh(globe, material);
+    eye.name = i ? 'Eye_L' : 'Eye_R';
+    eye.position.set(s * 0.0316, 1.8324, 0.1311);
     head.attach(eye);
     return eye;
   });
-  return aimEyes(eyes, { yaw: 0.31, pitch: 0.17 });
+  const aim = aimEyes(eyes, { yaw: 0.31, pitch: 0.17 });
+  return (target, w) => {
+    const state = aim(target);
+    state.forEach(({ yaw, pitch }, i) => {
+      const side = i ? 'Left' : 'Right';
+      const close = w['eyeBlink' + side] ?? 0;
+      lids[i].value.set(
+        yaw,
+        pitch,
+        0.19 * close - 0.055 * (w['eyeWide' + side] ?? 0),
+        0.095 * (w['eyeSquint' + side] ?? 0),
+      );
+    });
+    return state;
+  };
 }
 
 // Small tapered locks break the polygonal silhouette. Keep their roots rigid in head space.
@@ -146,7 +204,10 @@ function hairFibers(hair, head, random) {
     verts = [],
     colors = [],
     normals = [];
-  for (let i = 0; i < 39000; i++) {
+  const bend = new V(),
+    axis = new V(),
+    strand = new V();
+  for (let i = 0; i < 32000; i++) {
     sampler.sample(p, n, undefined, uv);
     if (alpha) {
       map.transformUv(uv);
@@ -154,34 +215,43 @@ function hairFibers(hair, head, random) {
       const y = T.MathUtils.clamp(Math.floor(uv.y * image.height), 0, image.height - 1);
       if (alpha[4 * (y * image.width + x) + 3] < 145) continue;
     }
-    if (p.y < 1.81 || (p.y < 1.872 && Math.abs(p.x) < 0.05)) continue;
+    if (p.y < 1.785 || (p.z > 0 && p.y < 1.872 && Math.abs(p.x) < 0.05)) continue;
     if (n.dot(edge.copy(p).sub(new V(0, 1.854, 0.047))) < 0) n.negate();
-    const taper = 0.38 + 0.62 * T.MathUtils.smoothstep(p.y, 1.85, 1.916);
-    const length = (0.0006 + random() * 0.0022) * taper;
-    tip.copy(p).addScaledVector(n, length);
-    tip.y += (0.001 + random() * 0.003) * taper;
-    tip.z -= random() * 0.004;
-    tip.x += random() * 0.002 - 0.001;
-    edge
-      .set(random() - 0.5, random() - 0.5, random() - 0.5)
-      .normalize()
-      .multiplyScalar(0.00015 + random() * 0.00013);
-    const value = random() < 0.11 ? 0.093 + random() * 0.083 : 0.016 + random() * 0.031;
-    verts.push(
-      p.x - edge.x,
-      p.y - edge.y,
-      p.z - edge.z,
-      p.x + edge.x,
-      p.y + edge.y,
-      p.z + edge.z,
-      tip.x,
-      tip.y,
-      tip.z,
-    );
-    for (let j = 0; j < 3; j++) {
-      colors.push(value, value * 0.91, value * 0.84);
+    const taper =
+      (0.38 + 0.62 * T.MathUtils.smoothstep(p.y, 1.85, 1.916)) *
+      T.MathUtils.smoothstep(p.y, 1.785, 1.824);
+    // Comb in small coherent locks. Curve and taper each ribbon back into the cut.
+    const lock = Math.sin(515 * p.x + 163 * p.z) + 0.32 * Math.cos(318 * p.y - 275 * p.x);
+    const length = (0.0021 + random() * 0.0051) * taper;
+    axis.set(0.32 * lock - 0.16, 0.48 + 0.27 * lock, -0.91).normalize();
+    tip.copy(p).addScaledVector(n, -0.00027);
+    const width = 0.000119 + random() * 0.000126;
+    edge.crossVectors(n, axis).normalize().multiplyScalar(width);
+    bend
+      .copy(tip)
+      .addScaledVector(n, length * 0.45)
+      .addScaledVector(axis, length * 0.42);
+    strand
+      .copy(tip)
+      .addScaledVector(n, length * 0.19)
+      .addScaledVector(axis, length);
+    const temple = 1 - T.MathUtils.smoothstep(p.y, 1.844, 1.921);
+    const silver = random() < 0.1 + temple * 0.37;
+    const value = silver ? 0.15 + random() * 0.148 : 0.019 + random() * 0.043;
+    const vertex = (center, f, c) => {
+      verts.push(center.x + edge.x * f, center.y + edge.y * f, center.z + edge.z * f);
+      colors.push(value * c, value * c * 0.91, value * c * 0.83);
       normals.push(n.x, n.y, n.z);
-    }
+    };
+    vertex(tip, -1, 0.48);
+    vertex(tip, 1, 0.48);
+    vertex(bend, -0.7, 1);
+    vertex(tip, 1, 0.48);
+    vertex(bend, 0.7, 1);
+    vertex(bend, -0.7, 1);
+    vertex(bend, -0.7, 1);
+    vertex(bend, 0.7, 1);
+    vertex(strand, 0, 0.86);
   }
   const geo = new T.BufferGeometry();
   for (const [key, a] of Object.entries({ position: verts, color: colors, normal: normals }))
@@ -192,8 +262,8 @@ function hairFibers(hair, head, random) {
       new T.MeshPhysicalMaterial({
         side: T.DoubleSide,
         vertexColors: true,
-        roughness: 0.99,
-        specularIntensity: 0.04,
+        roughness: 0.93,
+        specularIntensity: 0.024,
       }),
     ),
   );
@@ -235,7 +305,7 @@ function jawHinge(mesh, tongue = false) {
   };
 }
 
-export async function rowan(renderer, seed, loaded) {
+export async function rowan(renderer, seed, loaded, shape) {
   const { scene: root } = loaded ?? (await new GLTFLoader().loadAsync('/media/rowan.glb'));
   const random = seeded(seed),
     head = root.getObjectByName('head'),
@@ -254,9 +324,25 @@ export async function rowan(renderer, seed, loaded) {
   });
   const { Body: body, Suit: suit, short04: hair, eyebrow004: brow, eyelashes01: lash } = parts;
   parts['low-poly'].visible = false;
+  // Tuck the original long nape cards back against the neck below the fade.
+  const roots = hair.geometry.attributes.position;
+  for (let i = 0; i < roots.count; i++) {
+    const y = roots.getY(i),
+      z = roots.getZ(i);
+    if (z >= 0.012 || y > 1.838) continue;
+    const x = roots.getX(i);
+    const height = y + 0.035 * (1 - T.MathUtils.smoothstep(y, 1.738, 1.83));
+    // Follow the occipital curve and taper the tips against the stock neck.
+    const t = T.MathUtils.clamp((height - 1.773) / 0.065, 0, 1);
+    const back = -0.023 - 0.037 * t + 8.8 * x * x;
+    const follow = 1 - T.MathUtils.smoothstep(y, 1.796, 1.838);
+    roots.setZ(i, T.MathUtils.lerp(z, back + 0.12 * (z - back), follow));
+    roots.setY(i, height);
+  }
+  hair.geometry.computeBoundingSphere();
   // Approximate occlusion inside the unlit mouth. Prevent direct softbox glints on teeth.
   for (const [mesh, tint] of [
-    [parts.teeth_shape01, 0x988479],
+    [parts.teeth_shape01, 0x6c5247],
     [parts.tongue01, 0x54232b],
   ]) {
     const source = mesh.material;
@@ -270,31 +356,19 @@ export async function rowan(renderer, seed, loaded) {
   };
   set(body, 'skin', {
     bumpMap: detail(renderer, 512, 6, () => random() * 255),
-    bumpScale: 0.16,
-    roughness: 0.46,
-    specularIntensity: 0.52,
+    bumpScale: 0.024,
+    color: 0xd2dce4,
+    roughness: 0.48,
+    specularIntensity: 0.54,
   });
   const wrinkle = renderer.isWebGLRenderer ? skinResponse(body.material) : () => {};
-  set(suit, 'cloth', {
-    color: 0x152436,
-    sheenColor: 0x485364,
-    sheen: 0.22,
-    bumpMap: detail(
-      renderer,
-      256,
-      10,
-      (x, y) =>
-        110 + 46 * Math.cos(x * 201) + 55 * Math.sin(y * 201 + 1.6 * Math.cos(x * 201)) + random() * 40,
-    ),
-    bumpScale: 0.34,
-  });
   set(hair, 'hair', {
-    color: 0x837970,
+    color: 0x716b65,
     alphaTest: renderer.isWebGLRenderer ? 0.035 : 0.22,
     transparent: !!renderer.isWebGLRenderer,
     depthWrite: !renderer.isWebGLRenderer,
-    roughness: 0.76,
-    specularIntensity: 0.31,
+    roughness: 0.88,
+    specularIntensity: 0.052,
   });
   for (const m of [brow, lash]) {
     m.material.alphaTest = 0.04;
@@ -313,32 +387,21 @@ export async function rowan(renderer, seed, loaded) {
   const arc = brow.geometry.attributes.position;
   for (let i = 0; i < arc.count; i++) {
     const x = Math.abs(arc.getX(i)),
-      lift = 0.0032 * (1 - T.MathUtils.smoothstep(x, 0.012, 0.054));
-    arc.setY(i, arc.getY(i) + lift);
+      lift = 0.0022 * (1 - T.MathUtils.smoothstep(x, 0.012, 0.054));
+    arc.setY(i, arc.getY(i) + lift + 0.18 * (arc.getY(i) - 1.844));
     arc.setZ(i, arc.getZ(i) + 0.00035);
   }
   brow.material.transparent = true;
   brow.material.opacity = 0.94;
   brow.material.alphaToCoverage = false;
   brow.material.depthWrite = false;
-  shadeShapes(body.geometry);
   root.updateMatrixWorld(true);
-  // A high rib-knit collar follows the chest and covers the open neckline on the stock jacket.
-  const pts = [];
-  for (let i = 0; i < 32; i++) {
-    const a = (i * Math.PI) / 16;
-    pts.push(new V(0.087 * Math.sin(a), 1.679 - 0.029 * Math.cos(a), 0.032 + 0.074 * Math.cos(a)));
-  }
-  const piping = new T.TubeGeometry(new T.CatmullRomCurve3(pts, true), 160, 0.014, 24, true);
-  const knit = surface(suit.material, 'cloth', {
-    color: 0x152131,
-    sheen: 0.25,
-    bumpMap: detail(renderer, 256, 5, (x, y) => 125 + 85 * Math.cos(x * 314.16) + random() * 30),
-    bumpScale: 0.245,
-  });
-  const collar = new T.Mesh(piping, knit);
-  collar.castShadow = collar.receiveShadow = true;
-  chest.attach(collar);
+  sweater(chest, suit, body, (...args) => detail(renderer, ...args), seeded(seed + 7));
+  sculpt(body.geometry, shape);
+  refineHead(body.geometry);
+  facialFolds(body);
+  shadeShapes(body.geometry);
+
   const look = makeEyes(renderer, head, random);
   hairFibers(hair, head, random);
   const jaws = [jawHinge(parts.teeth_shape01), jawHinge(parts.tongue01, true)];
@@ -364,7 +427,7 @@ export async function rowan(renderer, seed, loaded) {
       .multiply(rotation.setFromEuler(angles.set(breath, yaw * 0.21, tilt * 0.12, 'YXZ')));
     head.quaternion.copy(headBase).multiply(rotation.setFromEuler(angles.set(pitch, yaw, tilt, 'YXZ')));
     const [x, y] = sample.gaze;
-    const eyes = look(target.set(x * 0.97, 1.824 + y * 0.74, 2.1));
+    const eyes = look(target.set(x * 0.97, 1.824 + y * 0.74, 2.1), sample.weights);
     // Eye aim is in world space. Drive the lids from the resulting head-relative angle.
     for (const [i, side] of ['Right', 'Left'].entries()) {
       const open = 1 - sample.weights['eyeBlink' + side];
