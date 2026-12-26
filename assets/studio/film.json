@@ -1,0 +1,38 @@
+{
+  "title": "You Brought Friends",
+  "fps": 24,
+  "width": 1920,
+  "height": 1080,
+  "seed": 418,
+  "shots": [
+    {
+      "id": "S01-010",
+      "stage": "meadow",
+      "beat": "A lone light swoops toward Pip.",
+      "frames": 72,
+      "offset": 0,
+      "camera": "arrival"
+    },
+    {
+      "id": "S01-020",
+      "stage": "meadow",
+      "beat": "Pip greets it and notices something behind it.",
+      "frames": 84,
+      "offset": 72,
+      "camera": "whisper"
+    },
+    {
+      "id": "S01-030",
+      "stage": "meadow",
+      "beat": "A sky full of answering lights.",
+      "frames": 84,
+      "offset": 156,
+      "camera": "reveal"
+    }
+  ],
+  "audio": [
+    { "file": "audio/meadow.wav", "gainDb": 15, "bed": true },
+    { "file": "audio/pip.wav", "shot": "S01-020", "gainDb": 10, "frames": 84 }
+  ],
+  "captions": [{ "shot": "S01-020", "frame": 7, "frames": 64, "text": "Oh. You brought friends." }]
+}

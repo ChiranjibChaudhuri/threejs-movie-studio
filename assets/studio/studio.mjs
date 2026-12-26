@@ -1,0 +1,444 @@
+import { createServer } from 'node:http';
+import {
+  createReadStream,
+  existsSync,
+  statSync,
+  mkdirSync,
+  readFileSync,
+  writeFileSync,
+  readdirSync,
+  renameSync,
+  realpathSync,
+  rmSync,
+} from 'node:fs';
+import { resolve, extname, sep, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawn, execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { parseArgs } from 'node:util';
+import { chromium } from 'playwright-core';
+import { sheets } from './boards.mjs';
+import { timeline, subtitles } from './src/timeline.js';
+
+process.chdir(dirname(fileURLToPath(import.meta.url)));
+const {
+  values: opts,
+  positionals: [action, ...extra],
+} = parseArgs({
+  allowPositionals: true,
+  options: {
+    width: { type: 'string' },
+    shot: { type: 'string' },
+    force: { type: 'boolean' },
+    software: { type: 'boolean' },
+    port: { type: 'string' },
+  },
+});
+if (extra.length || !['preview', 'check', 'boards', 'render'].includes(action))
+  throw Error(
+    'Usage: node studio.mjs check|preview|boards|render [--width 960] [--shot ID] [--force] [--software]',
+  );
+const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
+const { cuts, tracks, subs } = timeline(film);
+const { fps } = film;
+const selected = opts.shot ? cuts.filter((c) => c.shot.id === opts.shot) : cuts;
+if (!selected.length) throw Error('Unknown shot ' + opts.shot);
+if (opts.shot && action === 'preview') throw Error('Use the shot selector in preview.');
+const start = selected[0].start,
+  end = selected.at(-1).end,
+  seconds = (end - start) / fps;
+const width = Number(
+  opts.width ??
+    (['render', 'check'].includes(action)
+      ? film.width
+      : Math.min(film.width, action === 'boards' ? 640 : 1280)),
+);
+const height = 2 * Math.round((width * film.height) / film.width / 2);
+if (!Number.isInteger(width) || width % 2 || width < 2 || height < 2)
+  throw Error('Use a positive even width');
+const capture = action !== 'preview';
+const tag = (opts.shot ? 'shot-' + opts.shot : 'film') + '-' + width + 'x' + height;
+const cache = 'out/cache';
+mkdirSync(cache, { recursive: true });
+const ff = (...args) =>
+  execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-nostdin', '-y', ...args], {
+    stdio: 'inherit',
+  });
+const probe = (path, stream = 'v') =>
+  JSON.parse(
+    execFileSync('ffprobe', [
+      '-v',
+      'error',
+      '-select_streams',
+      stream + ':0',
+      '-show_streams',
+      '-of',
+      'json',
+      path,
+    ]),
+  ).streams[0];
+const stageFile = (name) => 'src/stages/' + name + '.js';
+for (const { shot } of cuts)
+  if (!existsSync(stageFile(shot.stage))) throw Error('Missing stage ' + shot.stage);
+for (const { file } of tracks) if (!existsSync(file)) throw Error('Missing ' + file);
+console.log(
+  film.title,
+  '|',
+  selected.length,
+  'shots |',
+  end - start,
+  'frames |',
+  seconds.toFixed(3),
+  's |',
+  width + 'x' + height,
+);
+if (action === 'check' || action === 'render') {
+  execFileSync('ffmpeg', ['-version']);
+  execFileSync('ffprobe', ['-version']);
+  const streams = new Map();
+  for (const { file, start, end, bed } of tracks) {
+    if (!streams.has(file)) streams.set(file, probe(file, 'a'));
+    const stream = streams.get(file);
+    if (!stream) throw Error('No audio in ' + file);
+    const gap = (end - start) / fps - Number(stream.duration);
+    if (gap < -0.025) console.warn('Cue trims tail of ' + file);
+    if (bed && gap > 0.025) console.warn(file + ' ends ' + gap.toFixed(3) + ' s before its cue ends.');
+  }
+}
+if (action === 'check') {
+  console.table(
+    cuts.map((c) => ({ id: c.shot.id, first: c.start, last: c.end - 1, beat: c.shot.beat })),
+  );
+  process.exit(0);
+}
+
+// Build one audio pass for playback or the selected edit. Trim overlap at both ends.
+function mix() {
+  const rows = tracks.filter((t) => t.end > start && t.start < end);
+  if (!rows.length) return null;
+  const args = [],
+    filters = [];
+  rows.forEach((c, i) => {
+    args.push('-i', c.file);
+    const skip = Math.max(0, start - c.start) / fps;
+    const len = (Math.min(end, c.end) - Math.max(start, c.start)) / fps;
+    const delay = Math.round((48000 * Math.max(0, c.start - start)) / fps);
+    filters.push(
+      '[' +
+        i +
+        ':a:0]atrim=start=' +
+        skip +
+        ':duration=' +
+        len +
+        ',asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=' +
+        (c.gainDb ?? 0) +
+        'dB,adelay=' +
+        delay +
+        'S:all=1[a' +
+        i +
+        ']',
+    );
+  });
+  filters.push(
+    rows.map((_, i) => '[a' + i + ']').join('') +
+      'amix=inputs=' +
+      rows.length +
+      ':normalize=0,apad,atrim=duration=' +
+      seconds +
+      ',alimiter=limit=0.94:latency=1[mix]',
+  );
+  const file = cache + '/' + action + '-mix-' + tag + '.m4a';
+  ff(
+    ...args,
+    '-filter_complex',
+    filters.join(';'),
+    '-map',
+    '[mix]',
+    '-c:a',
+    'aac',
+    '-b:a',
+    '192k',
+    '-ar',
+    '48000',
+    '-movflags',
+    '+faststart',
+    file,
+  );
+  return file;
+}
+const audio = action === 'boards' ? null : mix();
+const mime = {
+  '.js': 'text/javascript',
+  '.html': 'text/html',
+  '.json': 'application/json',
+  '.glb': 'model/gltf-binary',
+  '.gltf': 'model/gltf+json',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.jpg': 'image/jpeg',
+  '.m4a': 'audio/mp4',
+  '.svg': 'image/svg+xml',
+  '.woff2': 'font/woff2',
+};
+function serve(req, res) {
+  const reject = () => {
+    res.writeHead(404);
+    res.end();
+  };
+  try {
+    const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
+    res.setHeader('Cache-Control', 'no-store');
+    if (path === '/config.json') {
+      res.setHeader('Content-Type', 'application/json');
+      return res.end(JSON.stringify({ film, width, height, capture }));
+    }
+    let file;
+    if (path === '/') file = 'index.html';
+    else if (path === '/mix.m4a' && audio) file = audio;
+    else {
+      const prefix = ['/vendor/', '/src/', '/media/'].find((p) => path.startsWith(p));
+      if (!prefix) return reject();
+      const root = realpathSync(prefix === '/vendor/' ? 'node_modules/three' : prefix.slice(1));
+      file = realpathSync(resolve(root, path.slice(prefix.length)));
+      if (!file.startsWith(root + sep)) return reject();
+    }
+    const stat = statSync(file);
+    if (!stat.isFile()) return reject();
+    res.setHeader('Content-Type', mime[extname(file)] ?? 'application/octet-stream');
+    res.setHeader('Accept-Ranges', 'bytes');
+    const range = /^bytes=(\d+)-(\d*)$/.exec(req.headers.range ?? '');
+    let lo = 0,
+      hi = stat.size - 1;
+    if (range) {
+      lo = +range[1];
+      hi = range[2] ? Math.min(+range[2], hi) : hi;
+      if (lo > hi) {
+        res.writeHead(416);
+        return res.end();
+      }
+      res.statusCode = 206;
+      res.setHeader('Content-Range', 'bytes ' + lo + '-' + hi + '/' + stat.size);
+    }
+    res.setHeader('Content-Length', hi - lo + 1);
+    createReadStream(file, { start: lo, end: hi })
+      .on('error', () => res.destroy())
+      .pipe(res);
+  } catch {
+    reject();
+  }
+}
+
+async function hashFiles(names) {
+  const hash = createHash('sha256');
+  async function add(path) {
+    if (!existsSync(path)) return;
+    if (statSync(path).isDirectory()) {
+      for (const f of readdirSync(path).sort()) await add(path + '/' + f);
+    } else {
+      hash.update(path + '\0');
+      for await (const chunk of createReadStream(path)) hash.update(chunk);
+    }
+  }
+  for (const f of names) await add(f);
+  return hash.digest('hex');
+}
+
+async function launch() {
+  const args = opts.software
+    ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
+    : [];
+  const errors = [];
+  for (const channel of ['chrome', 'msedge', undefined]) {
+    try {
+      return await chromium.launch({ headless: true, args, channel });
+    } catch (e) {
+      errors.push(e.message.split('\n')[0]);
+    }
+  }
+  throw Error(errors.join('\n') + '\nInstall Chrome or run npx playwright-core install chromium');
+}
+
+function verify(path, n) {
+  const v = probe(path);
+  if (
+    v?.codec_name !== 'h264' ||
+    v.width !== width ||
+    v.height !== height ||
+    Number(v.nb_frames) !== n ||
+    Math.abs(Number(v.duration) - n / fps) > 0.5 / fps
+  )
+    throw Error('Unexpected video stream ' + path);
+}
+async function encode(cut, file, grab) {
+  const tmp = file + '.partial.mp4';
+  const proc = spawn(
+    'ffmpeg',
+    [
+      '-loglevel',
+      'error',
+      '-y',
+      '-f',
+      'image2pipe',
+      '-framerate',
+      String(fps),
+      '-vcodec',
+      'png',
+      '-i',
+      'pipe:0',
+      '-an',
+      '-c:v',
+      'libx264',
+      '-preset',
+      'fast',
+      '-crf',
+      '16',
+      '-pix_fmt',
+      'yuv420p',
+      '-video_track_timescale',
+      String(1000 * fps),
+      tmp,
+    ],
+    { stdio: ['pipe', 'ignore', 'inherit'] },
+  );
+  const done = new Promise((resolve) => {
+    proc.once('error', resolve);
+    proc.once('close', resolve);
+  });
+  proc.stdin.on('error', () => {});
+  try {
+    for (let f = cut.start; f < cut.end; f++) {
+      const png = await grab(f);
+      await new Promise((ok, bad) => proc.stdin.write(png, (e) => (e ? bad(e) : ok())));
+    }
+    proc.stdin.end();
+    if ((await done) !== 0) throw Error('Encoder failed for ' + file);
+    verify(tmp, cut.shot.frames);
+    renameSync(tmp, file);
+  } catch (e) {
+    proc.kill();
+    throw e;
+  }
+}
+
+async function exportFilm(url) {
+  const browser = await launch();
+  try {
+    const page = await browser.newPage();
+    let failure;
+    page.on('pageerror', (e) => (failure = e));
+    page.on('console', (msg) => {
+      if (msg.type() === 'error') {
+        console.error(msg.text());
+        failure = Error(msg.text());
+      }
+    });
+    await page.goto(url);
+    await page
+      .waitForFunction(() => window.captureFrame || window.failure, null, { timeout: 20000 })
+      .catch((e) => {
+        throw failure ?? e;
+      });
+    const grab = async (index) => {
+      if (failure) throw failure;
+      const data = await page.evaluate((i) => window.captureFrame(i), index);
+      if (failure || !data) throw failure ?? Error('No frame');
+      return Buffer.from(data, 'base64');
+    };
+    if (action === 'boards') {
+      const dir = 'out/boards-' + tag;
+      mkdirSync(dir, { recursive: true });
+      for (const { shot, start, end } of selected) {
+        for (const [label, index] of [
+          ['in', start],
+          ['mid', Math.floor((start + end) / 2)],
+          ['out', end - 1],
+        ]) {
+          writeFileSync(dir + '/' + shot.id + '-' + label + '.png', await grab(index));
+        }
+      }
+      await sheets(browser, dir, film, selected);
+      console.log(dir);
+      return;
+    }
+    const common = await hashFiles([
+      'studio.mjs',
+      'index.html',
+      'package-lock.json',
+      'src/player.js',
+      'src/timeline.js',
+      'src/shared',
+      'media',
+    ]);
+    const stages = new Map(),
+      list = [];
+    for (const cut of selected) {
+      const { shot } = cut;
+      if (!stages.has(shot.stage)) stages.set(shot.stage, await hashFiles([stageFile(shot.stage)]));
+      const key = createHash('sha256')
+        .update(
+          JSON.stringify([
+            common,
+            stages.get(shot.stage),
+            shot,
+            width,
+            height,
+            fps,
+            film.seed,
+            browser.version(),
+            !!opts.software,
+          ]),
+        )
+        .digest('hex')
+        .slice(0, 20);
+      const name = shot.id + '-' + key + '.mp4',
+        file = cache + '/' + name;
+      if (!opts.force && existsSync(file)) {
+        verify(file, shot.frames);
+        console.log('Reused', shot.id);
+      } else {
+        console.log('Rendering', shot.id, shot.frames, 'frames');
+        await encode(cut, file, grab);
+      }
+      list.push('file ' + name);
+    }
+    const manifest = cache + '/' + tag + '.ffconcat';
+    writeFileSync(manifest, list.join('\n') + '\n');
+    const output = 'out/' + tag;
+    ff(
+      '-f',
+      'concat',
+      '-safe',
+      '1',
+      '-i',
+      manifest,
+      ...(audio ? ['-i', audio, '-map', '0:v', '-map', '1:a'] : ['-map', '0:v']),
+      '-c',
+      'copy',
+      '-movflags',
+      '+faststart',
+      output + '.partial.mp4',
+    );
+    verify(output + '.partial.mp4', end - start);
+    if (audio && !probe(output + '.partial.mp4', 'a')) throw Error('Audio missing');
+    renameSync(output + '.partial.mp4', output + '.mp4');
+    const srt = subtitles(subs, fps, start, end);
+    if (srt) writeFileSync(output + '.srt', srt);
+    else rmSync(output + '.srt', { force: true });
+    console.log(output + '.mp4');
+  } finally {
+    await browser.close();
+  }
+}
+const server = createServer(serve);
+await new Promise((ok, bad) =>
+  server.once('error', bad).listen(Number(opts.port ?? 0), '127.0.0.1', ok),
+);
+const url = 'http://127.0.0.1:' + server.address().port;
+if (!capture) console.log('Open', url, '• Ctrl+C to stop');
+else
+  try {
+    await exportFilm(url);
+  } finally {
+    server.closeAllConnections();
+    server.close();
+  }

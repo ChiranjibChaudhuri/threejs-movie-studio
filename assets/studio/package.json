@@ -1,0 +1,21 @@
+{
+  "name": "threejs-film",
+  "version": "1.0.0",
+  "type": "module",
+  "private": true,
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "check": "node studio.mjs check",
+    "preview": "node studio.mjs preview",
+    "boards": "node studio.mjs boards",
+    "render": "node studio.mjs render",
+    "review": "node review.mjs",
+    "test": "node --test test.mjs"
+  },
+  "dependencies": {
+    "playwright-core": "1.66.0",
+    "three": "0.188.0"
+  }
+}

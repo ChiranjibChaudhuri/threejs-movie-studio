@@ -1,0 +1,60 @@
+# Studio commands and project contract
+
+The copy created by `scripts/create.mjs` is a standalone Node project. Paths below are relative to that copy. The installed skill works in Codex and Claude Code. Locate it from its actual file path, usually `~/.codex/skills/threejs-movie-studio` or `~/.claude/skills/threejs-movie-studio`. Use the host's own tools for questions, file operations and previews.
+
+## Start or resume
+
+Use Node 22 or newer, npm, desktop Chrome or Edge, and FFmpeg with libx264 plus ffprobe on PATH. Check installed executables before installing anything. When an experimental Node causes errors, use a stable installed version for that shell only. On PowerShell use `npm.cmd` if script execution is restricted. Quote paths containing spaces.
+
+```sh
+node "<skill-dir>/scripts/create.mjs" "Night Flight"
+cd "Night Flight"
+npm ci --ignore-scripts
+npm test
+npm run check
+npm run preview
+```
+
+Use a new folder. The creator refuses to overwrite existing work. For an existing generated film, change to its folder directly. The two pinned dependencies are Three.js and playwright-core. If neither a system browser nor a compatible cached Chromium is available, `npx playwright-core install chromium` supplies the capture browser. No CDN or local database is required.
+
+Preview serves on an ephemeral loopback port. Open the printed URL, play, select a shot, scrub or use CC. Stop with Ctrl+C. Restart the preview after changing the manifest, audio or dimensions. Reload after visual code changes. Preview uses the audio clock and may drop display frames on a slow machine. Frame capture evaluates each index separately. A preview from a remote device needs separate hosting authorization.
+
+## Edit
+
+`film.json` contains title, positive integer fps up to 120, even width and height, nonnegative seed, and an ordered array of shots. Each shot has a unique stable `id`, `stage`, integer `frames` and optional `offset` in frames. Use letters, digits, hyphens and underscores for names. Add camera, character, environment, lens and performance options directly to the shot. Changing only the beat description does not animate it. Implement the change in the stage.
+
+- Each `src/stages/<stage>.js` exports `build({renderer,width,height,seed,fps})`. It may be async. Return `{draw,dispose}`. Build once per active stage. Await model, shader, font and texture readiness. Release GPU resources when switching. The sample lives in `meadow.js`.
+- `draw({shot,frame,fps,t,time,u})` must fully pose the scene and render the camera. Local frame is zero-based. `t = frame / fps`, `time = (offset + frame) / fps` and `u` spans 0 through 1 including both endpoints for multi-frame shots. Use `time` across camera cuts within a continuous action. Update the explicit offsets after retiming such action. Use `t` for shot-local cues and `u` for camera easing. Always reset camera, uniforms, visibility and actor properties. No incremental transforms, wall clock, unseeded randomness or load-order timing.
+- Keep common JS in `src/shared/`. Put local textures, approved GLBs and other public visual inputs in `media/`, served as `/media/...`. Use `three` and `three/addons/...` module imports. Keep each stage entry self-contained except for shared modules. For stage-specific geometry changed in one shot, use a per-shot setting or a separate stage.
+- Store audio under `audio/`. It is mixed by FFmpeg. See [Sound](sound.md). Keep notes, original manuscripts and private files outside served directories. Keep the lockfile current when changing dependencies.
+
+## Render and revise
+
+```sh
+npm run boards
+npm run render -- --shot S01-020 --width 640
+npm run render -- --width 960
+npm run render
+```
+
+- `boards` writes in, mid and out PNGs per shot and labeled JPEG review sheets in `out/boards-...`. Inspect all three poses and any important contact frames between them. `--width` scales dimensions while preserving aspect to the nearest even height.
+- `render` streams PNG frames into per-shot H.264 files under `out/cache/`. It concatenates without re-encoding the picture and muxes AAC if audio exists. Final names include the width and height, e.g. `out/film-1920x1080.mp4` and optional matching SRT. `--shot` creates a trimmed review file with rebased audio and captions. Rerun the full command after approval to rebuild the master. Version named deliveries before overwriting them.
+- At the same resolution, completed shots are reused after interruption. The key includes shot JSON, its stage file, shared source, media, renderer code, lockfile, seed, fps, dimensions, browser version and software flag. Editing a shot parameter affects that shot. A stage edit affects its users. Shared source and media edits invalidate all. Audio and caption changes remix without invalidating cached picture. Use `--force` for corrupted files, changed graphics drivers, external dependencies or an intentional fresh render. A shot in progress restarts at frame zero.
+- For headless WebGL errors try `npm run boards -- --software` and use the same flag for rendering if needed. For out-of-memory failures, reduce draft width, texture size, instances or shadow resolution and dispose inactive stages. Avoid concurrent writers to the same project output. A runtime exception or shader failure must be fixed before continuing.
+
+## Larger productions
+
+Use one project per sequence or episode for large assets or many audio inputs, with stable shared modules and versioned cast data. Measure a representative shot to estimate render time, disk and peak memory. Keep a ledger of completed frame ranges, source versions and review status. One huge audio filter graph can exceed command length or memory limits. Consolidate approved stems per sequence first.
+
+For a feature master, use the same frame rate, resolution, color pipeline and encoder settings across sequences. Assemble silent chunks in edit order in a generated FFmpeg concat list. Use validated relative paths from the sequence caches, a lossless continuous audio master and captions shifted by accumulated frame counts. Mux once to avoid AAC padding at every join. Check intentional audio bridges and boundary frames. Do not assume that a short test establishes feature-length performance.
+
+## Verify
+
+Follow [the detail review](detail-review.md) for visual and motion checks. In a generated project, run `npm run review -- "out/film-1920x1080.mp4"` with the actual export path. Add `--width 960` for a 960 px draft and `--shot S01-010` for a single-shot export. Inspect the linked HTML, open stills at native size and play the movie. A zero exit status only covers stream and timing checks. For other projects or manual diagnostics use the following commands.
+
+```sh
+ffprobe -v error -show_entries stream=codec_name,width,height,r_frame_rate,nb_frames,duration,sample_rate -of json out/film-1920x1080.mp4
+ffmpeg -v error -i out/film-1920x1080.mp4 -f null -
+```
+
+Compare video frames to the sum of shot frames and duration to frames divided by fps. Validate resolution, stream presence, full decoding and caption timings. Inspect the first and last frame, both sides of cuts, an action extreme, a blink and a stressed word. Check for clipping, broken silhouettes, slipping contacts, repeated frames, blank loads and lost props. Listen to the actual final mix when possible. If playback is unavailable, report that limitation and measure levels and silences.
