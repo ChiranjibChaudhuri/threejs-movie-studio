@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8" />
+  <title>Path tracing proof</title>
+  <link rel="icon" href="data:," />
+  <style>
+    body {
+      margin: 0;
+    }
+    canvas {
+      display: block;
+    }
+  </style>
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "/vendor/build/three.webgpu.js",
+        "three/webgpu": "/vendor/build/three.webgpu.js",
+        "three/tsl": "/vendor/build/three.tsl.js",
+        "three/addons/": "/vendor/examples/jsm/",
+        "three/examples/": "/vendor/examples/",
+        "three-mesh-bvh": "/bvh/src/index.js",
+        "three-mesh-bvh/webgpu": "/bvh/src/webgpu/index.js",
+        "three-gpu-pathtracer/webgpu": "/tracer/src/webgpu/index.js"
+      }
+    }
+  </script>
+  <body>
+    <script type="module" src="/src/trace.js"></script>
+  </body>
+</html>

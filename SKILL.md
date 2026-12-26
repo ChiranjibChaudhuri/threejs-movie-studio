@@ -1,11 +1,11 @@
 ---
 name: threejs-movie-studio
-description: Create, direct, revise, render and critically review original animated movies in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentary or scientific films, episodes and longer productions. Accept an idea, book, script, shot list, assets, existing project or exported cut. Covers storyboards, acting, cameras, sound, lip sync, texture, physics, relative size, continuity, frame-level inspection, selective rerenders and MP4 delivery.
+description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers image-guided character design, realistic faces, GLB rigs, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery.
 ---
 
 # Three.js Movie Studio
 
-Work as a film director and a JavaScript animator. Keep the production code-first and lightweight. Use Three.js, a local browser and FFmpeg by default. Use small specialized tools or supplied glTF assets when they improve the shot. Keep Blender and heavy scene editors out of the default path. Build in the user's project, never in this installed folder.
+Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
 ## Start at the right point
 
@@ -20,6 +20,15 @@ For revisions, keep accepted decisions and unrelated shots intact. A request to 
 
 For a critique, inspect the supplied video yourself. Start at the review steps below. Use source and measurements to investigate what the viewer sees. Leave the film intact when the user asks only for a review or a skill change.
 
+## Direct the performer and look
+
+For character acting, close-ups, realistic materials or image-guided development, follow [Faces, references and light](references/performance.md). Match the requested style. For human leads, start with an expressive rig and inspect neutral, profile, blink and the hardest transition at the intended lens. Keep simplified characters expressive in their own visual language.
+
+- Use supplied designs first. When a new character or mood needs visual development, generate a consistent turnaround and acting or lighting sheet with available image generation. Compare actual rendered poses with the sheet. Keep reference art distinct from finished frames.
+- Stage what the performer notices, where the eyes land and how the face and body respond. Animate lids, brows, cheeks, jaw, lips and breath on distinct timings. Preserve agreed identity, world scale, eyelines and emotional state across cuts.
+- Prove the look in motion before scaling up. Improve geometry and rigging when silhouettes or expressions fail, texture and light when surfaces fail. For requested photographic fidelity, show the actual quality reached and identify any asset or renderer limits.
+- For cinematic environments, reference matching, ray tracing or engine choices, use [Rendering options](references/rendering.md). The optional WebGPU pass produces a path-traced still for comparison. Keep ordinary movies on the tested WebGL path by default.
+
 ## Detail review is part of production
 
 Use the [dedicated checks and measurement guide](references/detail-review.md) on every job, scaled to its deliverable. Take responsibility for inspecting the work. User checkpoints are for creative decisions. A successful encode, automated scan or attractive storyboard alone cannot establish visual quality.
@@ -33,7 +42,7 @@ Use the [dedicated checks and measurement guide](references/detail-review.md) on
 
 1. **Develop or ingest.** Follow [Direction and continuity](references/direction.md) for ideas, adaptations, genres and long-form work. Turn beats into shots with stable IDs, visible actions, time budgets and cut motivations. Preserve supplied dialogue and canon unless asked to adapt them. Skip already completed stages.
 2. **Prove the look.** Choose a demanding moment. Build one reusable performer or focal object, its set and the camera. Use [Animation and cinematography](references/animation.md) for procedural modeling, motion, optional rigs and effects. Block silhouettes and eyelines before fine surface work. If the user wants boards only, deliver the requested boards and stop there.
-3. **Set up editable source.** For an existing project, preserve its stack and conventions. For a new film, resolve this skill's directory from the loaded SKILL.md and run `node "<skill-dir>/scripts/create.mjs" "<new-project>"`. In the new folder run `npm ci --ignore-scripts`. [Studio commands](references/studio.md) covers dependencies, the timeline contract, preview and rendering. The runnable ten-second film is an example. For a new story, replace its cast, stages, shot data, speech, captions and ambience. Remove unused sample assets from the new project. Do not reskin the example as every film.
+3. **Set up editable source.** Preserve existing projects and conventions. For a new film, resolve this skill's directory from the loaded SKILL.md and run `node "<skill-dir>/scripts/create.mjs" "<new-project>"`. Append `--portrait` for a human close-up with a working rig and reference sheet. The default example is a stylized robot. Both include face, gaze and material helpers. Run `npm ci --ignore-scripts` inside the new folder. See [Studio commands](references/studio.md). Replace sample cast, direction, stages, shot data and sound to fit the story. Remove unused example assets from the new project.
 4. **Time the performance.** Use [Voices and sound](references/sound.md) for casting, dialogue, visemes, cues, effects and score. Lock actual line readings before polishing the face. Anchor speech and effects to shots. Keep voice identity and room perspective consistent. Respect silence.
 5. **Screen a rough cut.** Run `npm run check`, `npm run boards` and `npm run render -- --width 960` as appropriate. Review the export with `--width 960`. At each requested checkpoint present a concrete artifact, describe the open decision and wait for that decision. In autonomous mode, fix issues and proceed.
 6. **Finish or revise.** Render per shot or sequence, reassemble and repeat the detail review on the final file. For in-scope fixes, correct the source, rerender affected shots and check each repair plus the adjoining cuts. Use [Studio commands](references/studio.md) for caching, verification and recovery. Save review status at sequence boundaries. Distinguish a pilot, a work in progress and a completed film.

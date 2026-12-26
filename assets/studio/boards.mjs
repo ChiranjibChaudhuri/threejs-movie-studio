@@ -1,4 +1,121 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { resolve, sep } from 'node:path';
+
+// Keep art direction outside the preview server. Read only a local, explicitly selected still.
+export function studySource(shot) {
+  const { reference, frames } = shot.study;
+  if (typeof reference !== 'string' || !/^[a-z0-9 _.-]+\.(png|jpe?g|webp)$/i.test(reference))
+    throw Error('Use a filename inside reference/ for ' + shot.id);
+  if (
+    !Array.isArray(frames) ||
+    !frames.length ||
+    frames.length > 6 ||
+    frames.some((i) => !Number.isInteger(i) || i < 0 || i >= shot.frames)
+  )
+    throw Error('Choose one to six local study frames within ' + shot.id);
+  const zones = shot.study.zones ?? [];
+  const rect = (r) =>
+    Array.isArray(r) &&
+    r.length === 4 &&
+    r.every(Number.isFinite) &&
+    r[0] >= 0 &&
+    r[1] >= 0 &&
+    r[2] > 0 &&
+    r[3] > 0 &&
+    r[0] + r[2] <= 1 &&
+    r[1] + r[3] <= 1;
+  if (
+    !Array.isArray(zones) ||
+    zones.some((z) => !z?.name || !frames.includes(z.frame) || !rect(z.guide) || !rect(z.render))
+  )
+    throw Error('Study zones need a name, selected frame and two normalized rectangles for ' + shot.id);
+  const base = realpathSync('reference');
+  const path = realpathSync(resolve(base, reference));
+  if (!path.startsWith(base + sep)) throw Error('Reference leaves project reference directory');
+  return path;
+}
+
+export async function studySheet(browser, dir, shot) {
+  const page = await browser.newPage({ viewport: { width: 1536, height: 1024 } });
+  const image = (path) =>
+    'data:image/' +
+    path.split('.').pop().toLowerCase().replace(/^jpg$/, 'jpeg') +
+    ';base64,' +
+    readFileSync(path).toString('base64');
+  try {
+    const frames = shot.study.frames
+      .map(
+        (i) =>
+          '<figure><img src="' +
+          image(dir + '/' + shot.id + '-f' + i + '.png') +
+          '"><figcaption>F' +
+          i +
+          '</figcaption></figure>',
+      )
+      .join('');
+    await page.setContent(`<!doctype html><meta charset="utf-8"><style>
+      *{margin:0;box-sizing:border-box}main{background:#0e141b;color:#faf4e8;font:24px system-ui}
+      header{padding:18px 26px}b{color:#ffd08b;font-weight:500}
+      img{display:block;width:100%}article{display:flex;justify-content:center}
+      figure{flex:1;max-width:55%}figure img{object-fit:cover;aspect-ratio:1}
+      figcaption{padding:10px 20px 20px;color:#b8cdd9;font:21px monospace}
+      </style><main><header><b>Art direction</b> &nbsp; / &nbsp; ${shot.id}</header>
+      <img src="${image(studySource(shot))}">
+      <header><b>Three.js render</b> &nbsp; / &nbsp; Center crops</header>
+      <article>${frames}</article></main>`);
+    await page.locator('main').screenshot({ path: dir + '/' + shot.id + '-study.jpg', quality: 95 });
+    if (shot.study.zones?.length) {
+      const report = await page.evaluate(({ zones, frames }) => {
+        const images = [...document.images],
+          canvas = document.createElement('canvas');
+        canvas.width = canvas.height = 64;
+        const ctx = canvas.getContext('2d', { willReadFrequently: true });
+        function stats(img, [x, y, w, h]) {
+          ctx.clearRect(0, 0, 64, 64);
+          ctx.drawImage(
+            img,
+            x * img.naturalWidth,
+            y * img.naturalHeight,
+            w * img.naturalWidth,
+            h * img.naturalHeight,
+            0,
+            0,
+            64,
+            64,
+          );
+          const pixels = ctx.getImageData(0, 0, 64, 64).data,
+            rgb = [0, 0, 0],
+            luma = [];
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i + 3] !== 255) continue;
+            for (let c = 0; c < 3; c++) rgb[c] += pixels[i + c];
+            luma.push(0.2126 * pixels[i] + 0.7152 * pixels[i + 1] + 0.0722 * pixels[i + 2]);
+          }
+          if (!luma.length) throw Error('No opaque pixels in study zone');
+          luma.sort((a, b) => a - b);
+          const [p10, p50, p90] = [0.1, 0.5, 0.9].map((t) =>
+            Math.round(luma[Math.floor(t * luma.length)]),
+          );
+          return { rgb: rgb.map((v) => Math.round(v / luma.length)), p10, p50, p90 };
+        }
+        return zones.map((z) => {
+          const guide = stats(images[0], z.guide),
+            render = stats(images[frames.indexOf(z.frame) + 1], z.render);
+          return {
+            name: z.name,
+            frame: z.frame,
+            guide,
+            render,
+            medianLumaDelta: render.p50 - guide.p50,
+          };
+        });
+      }, shot.study);
+      writeFileSync(dir + '/' + shot.id + '-zones.json', JSON.stringify(report, null, 2));
+    }
+  } finally {
+    await page.close();
+  }
+}
 
 // Render one portable review sheet per three shots, in edit order.
 export async function sheets(browser, dir, film, cuts) {

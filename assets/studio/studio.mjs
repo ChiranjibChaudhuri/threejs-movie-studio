@@ -17,7 +17,7 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
-import { sheets } from './boards.mjs';
+import { sheets, studySource, studySheet } from './boards.mjs';
 import { timeline, subtitles } from './src/timeline.js';
 
 process.chdir(dirname(fileURLToPath(import.meta.url)));
@@ -29,20 +29,45 @@ const {
   options: {
     width: { type: 'string' },
     shot: { type: 'string' },
+    frame: { type: 'string' },
+    samples: { type: 'string' },
     force: { type: 'boolean' },
     software: { type: 'boolean' },
     port: { type: 'string' },
   },
 });
-if (extra.length || !['preview', 'check', 'boards', 'render'].includes(action))
+const trace = action === 'trace';
+if (
+  extra.length ||
+  !['preview', 'check', 'boards', 'render', 'trace'].includes(action) ||
+  (!trace && (opts.frame !== undefined || opts.samples !== undefined))
+)
   throw Error(
-    'Usage: node studio.mjs check|preview|boards|render [--width 960] [--shot ID] [--force] [--software]',
+    'Usage: node studio.mjs check|preview|boards|render [--width 960] [--shot ID] [--force] [--software] or trace --shot ID --frame 0 [--samples 64]',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
 const { cuts, tracks, subs } = timeline(film);
 const { fps } = film;
 const selected = opts.shot ? cuts.filter((c) => c.shot.id === opts.shot) : cuts;
 if (!selected.length) throw Error('Unknown shot ' + opts.shot);
+const frame = Number(opts.frame ?? 0),
+  samples = Number(opts.samples ?? 64);
+const traceModules = 'trace/node_modules/';
+if (trace) {
+  if (
+    selected.length !== 1 ||
+    opts.software ||
+    !Number.isSafeInteger(frame) ||
+    frame < 0 ||
+    frame >= selected[0].shot.frames ||
+    !Number.isSafeInteger(samples) ||
+    samples < 1
+  )
+    throw Error('Trace needs a single --shot, valid local --frame, positive --samples and WebGPU.');
+  for (const mod of ['three-gpu-pathtracer', 'three-mesh-bvh'])
+    if (!existsSync(traceModules + mod + '/package.json'))
+      throw Error('Install optional path tracing tools with npm --prefix ./trace ci --ignore-scripts');
+}
 if (opts.shot && action === 'preview') throw Error('Use the shot selector in preview.');
 const start = selected[0].start,
   end = selected.at(-1).end,
@@ -51,7 +76,7 @@ const width = Number(
   opts.width ??
     (['render', 'check'].includes(action)
       ? film.width
-      : Math.min(film.width, action === 'boards' ? 640 : 1280)),
+      : Math.min(film.width, trace ? 480 : action === 'boards' ? 640 : 1280)),
 );
 const height = 2 * Math.round((width * film.height) / film.width / 2);
 if (!Number.isInteger(width) || width % 2 || width < 2 || height < 2)
@@ -106,6 +131,7 @@ if (action === 'check' || action === 'render') {
   }
 }
 if (action === 'check') {
+  for (const { shot } of selected) if (shot.study) studySource(shot);
   console.table(
     cuts.map((c) => ({ id: c.shot.id, first: c.start, last: c.end - 1, beat: c.shot.beat })),
   );
@@ -166,7 +192,13 @@ function mix() {
   );
   return file;
 }
-const audio = action === 'boards' ? null : mix();
+const audio = action === 'boards' || trace ? null : mix();
+const roots = { '/vendor/': 'node_modules/three', '/src/': 'src', '/media/': 'media' };
+if (trace)
+  Object.assign(roots, {
+    '/bvh/': traceModules + 'three-mesh-bvh',
+    '/tracer/': traceModules + 'three-gpu-pathtracer',
+  });
 const mime = {
   '.js': 'text/javascript',
   '.html': 'text/html',
@@ -193,12 +225,12 @@ function serve(req, res) {
       return res.end(JSON.stringify({ film, width, height, capture }));
     }
     let file;
-    if (path === '/') file = 'index.html';
+    if (path === '/') file = trace ? 'trace/index.html' : 'index.html';
     else if (path === '/mix.m4a' && audio) file = audio;
     else {
-      const prefix = ['/vendor/', '/src/', '/media/'].find((p) => path.startsWith(p));
+      const prefix = Object.keys(roots).find((p) => path.startsWith(p));
       if (!prefix) return reject();
-      const root = realpathSync(prefix === '/vendor/' ? 'node_modules/three' : prefix.slice(1));
+      const root = realpathSync(roots[prefix]);
       file = realpathSync(resolve(root, path.slice(prefix.length)));
       if (!file.startsWith(root + sep)) return reject();
     }
@@ -327,12 +359,32 @@ async function exportFilm(url) {
     let failure;
     page.on('pageerror', (e) => (failure = e));
     page.on('console', (msg) => {
+      if (trace && msg.type() === 'info') console.log(msg.text());
       if (msg.type() === 'error') {
         console.error(msg.text());
         failure = Error(msg.text());
       }
     });
+    if (trace) await page.setViewportSize({ width, height });
     await page.goto(url);
+    if (trace) {
+      const shot = selected[0].shot;
+      const name =
+        'out/trace-' + shot.id + '-f' + frame + '-' + width + 'x' + height + '-' + samples + 'spp';
+      if (failure) throw failure;
+      const info = await page.evaluate((args) => window.traceStill(args), { shot, frame, samples });
+      if (failure) throw failure;
+      const png = await page.locator('canvas').screenshot();
+      if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || info.minimum < samples)
+        throw Error('Incomplete path tracing proof');
+      writeFileSync(name + '.png', png);
+      writeFileSync(
+        name + '.json',
+        JSON.stringify({ shot: shot.id, frame, width, height, samples, ...info }, null, 2),
+      );
+      console.log(name + '.png', info);
+      return;
+    }
     await page
       .waitForFunction(() => window.captureFrame || window.failure, null, { timeout: 20000 })
       .catch((e) => {
@@ -354,6 +406,12 @@ async function exportFilm(url) {
           ['out', end - 1],
         ]) {
           writeFileSync(dir + '/' + shot.id + '-' + label + '.png', await grab(index));
+        }
+        if (shot.study) {
+          studySource(shot);
+          for (const frame of shot.study.frames)
+            writeFileSync(dir + '/' + shot.id + '-f' + frame + '.png', await grab(start + frame));
+          await studySheet(browser, dir, shot);
         }
       }
       await sheets(browser, dir, film, selected);

@@ -19,6 +19,12 @@ Use a new folder. The creator refuses to overwrite existing work. For an existin
 
 Preview serves on an ephemeral loopback port. Open the printed URL, play, select a shot, scrub or use CC. Stop with Ctrl+C. Restart the preview after changing the manifest, audio or dimensions. Reload after visual code changes. Preview uses the audio clock and may drop display frames on a slow machine. Frame capture evaluates each index separately. A preview from a remote device needs separate hosting authorization.
 
+## Human close-up and visual comparison
+
+Use `node "<skill-dir>/scripts/create.mjs" "Portrait Study" --portrait` with a fresh folder to start with the five-second silent scene *The Return*. Install and run the same commands as above. The sample includes a CC0 actor, a generated design sheet, source notice and editable performance keys. The default starter keeps the ten-second robot scene and its audio. See [Faces, references and light](performance.md) before adapting either.
+
+Any shot may include `"study":{"reference":"Acting.png","frames":[9,53,109]}`. Put that still directly in the project's `reference/` folder. Use a PNG, JPEG or WebP with a simple filename. Select one to six zero-based local frames inside the shot. Run `npm run check` and `npm run boards -- --width 1280`. Open `out/boards-.../<id>-study.jpg` for the reference and square center crops, and `<id>-f<frame>.png` for the uncropped compositions. For off-center subjects judge the full frames. Reference files stay outside the preview server. The review sheet embeds the image, so restrict its distribution accordingly.
+
 ## Edit
 
 `film.json` contains title, positive integer fps up to 120, even width and height, nonnegative seed, and an ordered array of shots. Each shot has a unique stable `id`, `stage`, integer `frames` and optional `offset` in frames. Use letters, digits, hyphens and underscores for names. Add camera, character, environment, lens and performance options directly to the shot. Changing only the beat description does not animate it. Implement the change in the stage.
