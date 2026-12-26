@@ -61,4 +61,4 @@ Count defaults to 1. A larger count must fit the selected shot. The portrait reu
 
 Render with `npm run render -- --width 960`. Run `npm run review -- out/film-960x540.mp4 --width 960`. Keep the corresponding .quality.json next to the export. The review imports events only when the file digest matches and gathers neighbouring frames. Inspect the picture, motion and mix even when the automated checks pass.
 
-From the skill source, `node scripts/smoke.mjs default` and `node scripts/smoke.mjs portrait` build temporary projects, test the actual film, replace boards, render short edits and review the MP4s. GitHub Actions runs both with software WebGL. Use `node scripts/smoke.mjs portrait --gpu` locally with hardware WebGPU for the extra sequence test.
+From the skill source, `node scripts/smoke.mjs default`, `node scripts/smoke.mjs portrait` and `node scripts/smoke.mjs performer` build temporary projects, test the actual film, replace boards, render short edits and review the MP4s. GitHub Actions runs both with software WebGL. Use `node scripts/smoke.mjs portrait --gpu` locally with hardware WebGPU for the extra sequence test.

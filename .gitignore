@@ -1,6 +1,8 @@
 node_modules/
 out/
 .production/
+forge/models/
+assets/performer/forge/models/
 *.log
 .env*
 .DS_Store

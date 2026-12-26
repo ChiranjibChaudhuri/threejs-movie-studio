@@ -2,3 +2,4 @@ node_modules/
 out/
 *.dat
 casting/face_landmarker.task
+forge/models/

@@ -1,9 +1,11 @@
+import { traceGrid } from './grid.mjs';
 import { createServer } from 'node:http';
 import {
   createReadStream,
   existsSync,
   statSync,
   mkdirSync,
+  mkdtempSync,
   readFileSync,
   writeFileSync,
   readdirSync,
@@ -34,6 +36,9 @@ const {
     shot: { type: 'string' },
     frame: { type: 'string' },
     samples: { type: 'string' },
+    tiles: { type: 'string' },
+    bounces: { type: 'string' },
+    sharp: { type: 'boolean' },
     count: { type: 'string' },
     denoise: { type: 'boolean' },
     force: { type: 'boolean' },
@@ -57,10 +62,16 @@ if (
   !['preview', 'check', 'boards', 'render', 'trace', 'match', 'gpu'].includes(action) ||
   (opts['serve-only'] && action !== 'preview') ||
   (!trace &&
-    (opts.frame !== undefined || opts.samples !== undefined || opts.count !== undefined || opts.denoise))
+    (opts.frame !== undefined ||
+      opts.samples !== undefined ||
+      opts.count !== undefined ||
+      opts.denoise ||
+      opts.tiles !== undefined ||
+      opts.bounces !== undefined ||
+      opts.sharp))
 )
   throw Error(
-    'Usage: node studio.mjs gpu|check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise]. GPU selection: --gpu auto|nvidia|default|software',
+    'Usage: node studio.mjs gpu|check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise] [--tiles 2] [--bounces 3] [--sharp]. GPU selection: --gpu auto|nvidia|default|software',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
 if (opts.draft && trace) throw Error('Draft is only for WebGL');
@@ -112,6 +123,14 @@ const width = Number(
 const height = 2 * Math.round((width * film.height) / film.width / 2);
 if (!Number.isInteger(width) || width % 2 || width < 2 || height < 2)
   throw Error('Use a positive even width');
+const grid = trace
+  ? traceGrid(
+      width,
+      height,
+      opts.tiles === undefined ? undefined : Number(opts.tiles),
+      Number(opts.bounces ?? 3),
+    )
+  : null;
 const capture = action !== 'preview';
 const tag =
   (opts.shot ? 'shot-' + opts.shot : 'film') + '-' + width + 'x' + height + (opts.draft ? '-draft' : '');
@@ -392,12 +411,20 @@ async function exportFilm(url) {
         failure = Error(msg.text());
       }
     });
-    if (trace) await page.setViewportSize({ width, height });
+    if (trace) await page.setViewportSize({ width: grid.w, height: grid.h });
     await page.goto(url);
     if (trace) {
       if (policy.requireNvidia) monitor = thermalMonitor();
       const shot = selected[0].shot;
-      const suffix = '-' + width + 'x' + height + '-' + samples + 'spp';
+      const suffix =
+        '-' +
+        width +
+        'x' +
+        height +
+        '-' +
+        samples +
+        'spp' +
+        (grid.bounces === 3 ? '' : '-b' + grid.bounces);
       const prefix = 'out/trace-' + shot.id + '-f';
       const reports = [];
       for (let local = frame; local < frame + count; local++) {
@@ -407,18 +434,56 @@ async function exportFilm(url) {
         await page.waitForFunction(() => typeof window.traceStill === 'function');
         const name = prefix + local + suffix;
         if (failure) throw failure;
-        const info = await page.evaluate((args) => window.traceStill(args), {
-          shot,
-          frame: local,
-          samples,
-        });
-        info.gpu = report(info.gpu);
-        info.thermal = await monitor?.snapshot();
-        if (failure) throw failure;
-        const png = await page.locator('canvas').screenshot();
-        if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || info.minimum < samples)
-          throw Error('Incomplete path tracing proof');
-        writeFileSync(name + '.png', png);
+        const tiles = [];
+        const tileDir = grid.count > 1 ? mkdtempSync(cache + '/tiles-') : null;
+        for (let tile = 0; tile < grid.count; tile++) {
+          if (tile) await monitor?.beforeFrame();
+          if (grid.count > 1) console.log('Frame', local, 'tile', tile + 1, 'of', grid.count);
+          const data = await page.evaluate((args) => window.traceStill(args), {
+            shot,
+            frame: local,
+            samples,
+            grid,
+            tile,
+          });
+          data.gpu = report(data.gpu);
+          if (failure) throw failure;
+          const png = await page.locator('canvas').screenshot({ timeout: 90000 });
+          if (
+            png.readUInt32BE(16) !== grid.w ||
+            png.readUInt32BE(20) !== grid.h ||
+            data.minimum < samples
+          )
+            throw Error('Incomplete path tracing proof');
+          writeFileSync((grid.count === 1 ? name : tileDir + '/' + tile) + '.png', png);
+          tiles.push(data);
+        }
+        if (grid.count > 1) {
+          ff(
+            '-framerate',
+            '1',
+            '-start_number',
+            '0',
+            '-i',
+            tileDir + '/%d.png',
+            '-vf',
+            'tile=' + grid.side + 'x' + grid.side,
+            '-frames:v',
+            '1',
+            name + '.png',
+          );
+          rmSync(tileDir, { recursive: true, force: true });
+        }
+        const info = {
+          ...tiles[0],
+          grid,
+          minimum: Math.min(...tiles.map((t) => t.minimum)),
+          elapsedSeconds: tiles.reduce((a, t) => a + t.elapsedSeconds, 0),
+          thermal: await monitor?.snapshot(),
+        };
+        const image = readFileSync(name + '.png');
+        if (image.readUInt32BE(16) !== width || image.readUInt32BE(20) !== height)
+          throw Error('Incomplete assembly');
         writeFileSync(
           name + '.json',
           JSON.stringify(
@@ -438,6 +503,16 @@ async function exportFilm(url) {
             '1',
             name + '-filtered.png',
           );
+        if (opts.sharp)
+          ff(
+            '-i',
+            name + (opts.denoise ? '-filtered' : '') + '.png',
+            '-vf',
+            'format=yuv444p,unsharp=5:5:0.58:3:3:0,format=rgb24',
+            '-frames:v',
+            '1',
+            name + (opts.denoise ? '-filtered' : '') + '-sharp.png',
+          );
         reports.push({ frame: local, ...info });
         console.log(name + '.png', info);
       }
@@ -445,7 +520,13 @@ async function exportFilm(url) {
         const encoder = selectEncoder(opts.encoder, reports[0].gpu, width, height, fps);
         console.log('Encoding with', encoder[1]);
         const sequence =
-          prefix + frame + '-to-' + (frame + count - 1) + suffix + (opts.denoise ? '-filtered' : '');
+          prefix +
+          frame +
+          '-to-' +
+          (frame + count - 1) +
+          suffix +
+          (opts.denoise ? '-filtered' : '') +
+          (opts.sharp ? '-sharp' : '');
         const tmp = sequence + '.partial.mp4';
         ff(
           '-framerate',
@@ -453,7 +534,12 @@ async function exportFilm(url) {
           '-start_number',
           String(frame),
           '-i',
-          prefix + '%d' + suffix + (opts.denoise ? '-filtered' : '') + '.png',
+          prefix +
+            '%d' +
+            suffix +
+            (opts.denoise ? '-filtered' : '') +
+            (opts.sharp ? '-sharp' : '') +
+            '.png',
           '-frames:v',
           String(count),
           ...(opts.denoise ? ['-vf', 'hqdn3d=2:2:3:2'] : []),
