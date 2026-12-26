@@ -6,14 +6,21 @@ function bounded(v, lo, hi, name) {
   if (!finite(v) || v < lo || v > hi) throw Error(name + ' must be between ' + lo + ' and ' + hi);
 }
 
-export function lensSettings({ samples = 1, shutter = 0, aperture = 0, focus = 1 } = {}) {
+export function lensSettings({
+  samples = 1,
+  shutter = 0,
+  aperture = 0,
+  focus = 1,
+  skinRadius = 0,
+} = {}) {
   bounded(samples, 1, 64, 'lens.samples');
   bounded(shutter, 0, 360, 'lens.shutter');
   bounded(aperture, 0, 100, 'lens.aperture');
   bounded(focus, 0.00001, 1e6, 'lens.focus');
+  bounded(skinRadius, 0, 0.012, 'lens.skinRadius');
   if (!Number.isInteger(samples) || (samples === 1 && (shutter || aperture)))
     throw Error('Use integer lens.samples and at least two for blur');
-  return { samples, shutter, aperture, focus };
+  return { samples, shutter, aperture, focus, skinRadius };
 }
 
 export function bodyTrack(keys, breathing = {}) {

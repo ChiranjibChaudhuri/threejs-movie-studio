@@ -96,12 +96,14 @@ if (a) {
 const hash = createHash('sha256');
 for await (const chunk of fs.createReadStream(file)) hash.update(chunk);
 const sha = hash.digest('hex');
+let rendering;
 const sidecar = path.join(meta.dir, meta.name + '.quality.json');
 if (fs.existsSync(sidecar)) {
   const quality = read(sidecar);
-  if (quality.sha256 === sha)
+  if (quality.sha256 === sha) {
+    rendering = { gpu: quality.gpu, encoder: quality.encoder, thermal: quality.thermal };
     events.push(...quality.events.filter((e) => e.frame >= first && e.frame < last));
-  else console.warn('Skipped quality notes from a different movie.');
+  } else console.warn('Skipped quality notes from a different movie.');
 }
 const out = path.resolve(opt.out ?? path.join('out', 'review-' + sha.slice(0, 10)));
 fs.mkdirSync(out, { recursive: true });
@@ -284,6 +286,7 @@ const cues = [
 for (const f of flags.slice(0, 60)) f.frames = choose([f.frame - 1, f.frame, f.frame + 1, f.end]);
 const wantedFrames = [...wanted].sort((x, y) => x - y);
 const data = {
+  rendering,
   sha256: sha,
   source: path.basename(file),
   first,
@@ -393,6 +396,8 @@ button:hover{background:#34444f}figure{margin:0;min-width:0}figcaption{margin:6p
 </style>
 <header><label>Picture review &nbsp; / &nbsp; ${cuts.length} shots &nbsp; / &nbsp; ${count} frames decoded</label>
 <h1>${esc(film.title ?? path.basename(file))}</h1>
+${rendering?.gpu ? '<p>' + esc(rendering.gpu.api) + ' · ' + esc(rendering.gpu.model) + ' · ' + esc(rendering.encoder) + '</p>' : ''}
+${rendering?.thermal ? '<p>Peak GPU temperature ' + esc(rendering.thermal.peakCelsius) + ' °C · ' + esc(rendering.thermal.throttledSamples) + ' samples with thermal slowdown · ' + esc(rendering.thermal.pauseMs) + ' ms of render pauses</p>' : ''}
 <nav>${evidence.length ? '<a href="#findings">Observations</a>' : ''}<a href="#shots">Shot coverage</a><a href="#joins">Cut pairs</a><a href="#cues">Sound &amp; captions</a><a href="#scan">Scan</a></nav>
 <p>${esc(notes.summary)}</p>
 ${failures.map((f) => '<p class="warn">' + esc(f) + '</p>').join('')}

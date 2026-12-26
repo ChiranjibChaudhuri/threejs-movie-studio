@@ -16,11 +16,12 @@ import { fileURLToPath } from 'node:url';
 import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
-import { chromium } from 'playwright-core';
+import { launch, selectGpu, diagnose, selectEncoder } from './gpu.mjs';
 import { sheets, publishBoards, studySheet } from './boards.mjs';
 import { matchLight } from './match.mjs';
 import { timeline, subtitles } from './src/timeline.js';
 import { preflight } from './quality.mjs';
+import { thermalMonitor } from './thermal.mjs';
 
 process.chdir(dirname(fileURLToPath(import.meta.url)));
 const {
@@ -37,19 +38,29 @@ const {
     denoise: { type: 'boolean' },
     force: { type: 'boolean' },
     software: { type: 'boolean' },
+    gpu: { type: 'string' },
+    encoder: { type: 'string' },
+    'serve-only': { type: 'boolean' },
     draft: { type: 'boolean' },
     port: { type: 'string' },
   },
 });
 const trace = action === 'trace';
+const policy = selectGpu(opts);
+if (
+  opts.encoder !== undefined &&
+  (!['auto', 'x264', 'nvenc'].includes(opts.encoder) || (!trace && action !== 'render'))
+)
+  throw Error('Use --encoder auto, nvenc or x264 on render or trace');
 if (
   extra.length ||
-  !['preview', 'check', 'boards', 'render', 'trace', 'match'].includes(action) ||
+  !['preview', 'check', 'boards', 'render', 'trace', 'match', 'gpu'].includes(action) ||
+  (opts['serve-only'] && action !== 'preview') ||
   (!trace &&
     (opts.frame !== undefined || opts.samples !== undefined || opts.count !== undefined || opts.denoise))
 )
   throw Error(
-    'Usage: node studio.mjs check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise]',
+    'Usage: node studio.mjs gpu|check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise]. GPU selection: --gpu auto|nvidia|default|software',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
 if (opts.draft && trace) throw Error('Draft is only for WebGL');
@@ -71,7 +82,7 @@ const traceModules = 'trace/node_modules/';
 if (trace) {
   if (
     selected.length !== 1 ||
-    opts.software ||
+    policy.mode === 'software' ||
     !Number.isSafeInteger(frame) ||
     frame < 0 ||
     frame >= selected[0].shot.frames ||
@@ -218,7 +229,7 @@ function mix() {
   );
   return file;
 }
-const audio = ['boards', 'match'].includes(action) || trace ? null : mix();
+const audio = ['boards', 'match', 'gpu'].includes(action) || trace ? null : mix();
 const roots = { '/vendor/': 'node_modules/three', '/src/': 'src', '/media/': 'media' };
 if (trace)
   Object.assign(roots, {
@@ -246,9 +257,13 @@ function serve(req, res) {
   try {
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
     res.setHeader('Cache-Control', 'no-store');
+    if (path === '/gpu') {
+      res.setHeader('Content-Type', 'text/html');
+      return res.end('<!doctype html><link rel="icon" href="data:,"><title>Studio GPU</title>');
+    }
     if (path === '/config.json') {
       res.setHeader('Content-Type', 'application/json');
-      return res.end(JSON.stringify({ film, width, height, capture }));
+      return res.end(JSON.stringify({ film, width, height, capture, policy }));
     }
     let file;
     if (path === '/') file = trace ? 'trace/index.html' : 'index.html';
@@ -301,21 +316,6 @@ async function hashFiles(names) {
   return hash.digest('hex');
 }
 
-async function launch() {
-  const args = opts.software
-    ? ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']
-    : [];
-  const errors = [];
-  for (const channel of ['chrome', 'msedge', undefined]) {
-    try {
-      return await chromium.launch({ headless: true, args, channel });
-    } catch (e) {
-      errors.push(e.message.split('\n')[0]);
-    }
-  }
-  throw Error(errors.join('\n') + '\nInstall Chrome or run npx playwright-core install chromium');
-}
-
 function verify(path, n) {
   const v = probe(path);
   if (
@@ -327,7 +327,7 @@ function verify(path, n) {
   )
     throw Error('Unexpected video stream ' + path);
 }
-async function encode(cut, file, grab) {
+async function encode(cut, file, grab, encoder) {
   const tmp = file + '.partial.mp4';
   const proc = spawn(
     'ffmpeg',
@@ -344,12 +344,7 @@ async function encode(cut, file, grab) {
       '-i',
       'pipe:0',
       '-an',
-      '-c:v',
-      'libx264',
-      '-preset',
-      'fast',
-      '-crf',
-      '16',
+      ...encoder,
       '-pix_fmt',
       'yuv420p',
       '-video_track_timescale',
@@ -379,9 +374,15 @@ async function encode(cut, file, grab) {
 }
 
 async function exportFilm(url) {
-  const browser = await launch();
+  const { browser, report } = await launch(policy);
+  let monitor;
   try {
     const page = await browser.newPage();
+    if (action === 'gpu') {
+      const summary = await diagnose(page, url, policy, report);
+      writeFileSync('out/gpu.json', JSON.stringify(summary, null, 2));
+      return;
+    }
     let failure;
     page.on('pageerror', (e) => (failure = e));
     page.on('console', (msg) => {
@@ -394,13 +395,15 @@ async function exportFilm(url) {
     if (trace) await page.setViewportSize({ width, height });
     await page.goto(url);
     if (trace) {
+      if (policy.requireNvidia) monitor = thermalMonitor();
       const shot = selected[0].shot;
       const suffix = '-' + width + 'x' + height + '-' + samples + 'spp';
       const prefix = 'out/trace-' + shot.id + '-f';
       const reports = [];
       for (let local = frame; local < frame + count; local++) {
-        // A fresh page releases the previous BVH and all accumulation buffers.
-        if (local !== frame) await page.reload();
+        if (local !== frame) await monitor?.beforeFrame();
+        // Custom stages without a pose callback use a fresh context per frame.
+        if (local !== frame && !reports.at(-1).reusable) await page.reload();
         await page.waitForFunction(() => typeof window.traceStill === 'function');
         const name = prefix + local + suffix;
         if (failure) throw failure;
@@ -409,6 +412,8 @@ async function exportFilm(url) {
           frame: local,
           samples,
         });
+        info.gpu = report(info.gpu);
+        info.thermal = await monitor?.snapshot();
         if (failure) throw failure;
         const png = await page.locator('canvas').screenshot();
         if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || info.minimum < samples)
@@ -437,6 +442,8 @@ async function exportFilm(url) {
         console.log(name + '.png', info);
       }
       if (count > 1) {
+        const encoder = selectEncoder(opts.encoder, reports[0].gpu, width, height, fps);
+        console.log('Encoding with', encoder[1]);
         const sequence =
           prefix + frame + '-to-' + (frame + count - 1) + suffix + (opts.denoise ? '-filtered' : '');
         const tmp = sequence + '.partial.mp4';
@@ -450,10 +457,7 @@ async function exportFilm(url) {
           '-frames:v',
           String(count),
           ...(opts.denoise ? ['-vf', 'hqdn3d=2:2:3:2'] : []),
-          '-c:v',
-          'libx264',
-          '-crf',
-          '16',
+          ...encoder,
           '-pix_fmt',
           'yuv420p',
           '-movflags',
@@ -464,7 +468,17 @@ async function exportFilm(url) {
         renameSync(tmp, sequence + '.mp4');
         writeFileSync(
           sequence + '.json',
-          JSON.stringify({ fps, denoise: !!opts.denoise, reports }, null, 2),
+          JSON.stringify(
+            {
+              fps,
+              encoder: encoder[1],
+              denoise: !!opts.denoise,
+              thermal: await monitor?.snapshot(),
+              reports,
+            },
+            null,
+            2,
+          ),
         );
         console.log(sequence + '.mp4');
       }
@@ -476,15 +490,22 @@ async function exportFilm(url) {
         throw failure ?? e;
       });
     const grab = async (index) => {
+      await monitor?.beforeFrame();
       if (failure) throw failure;
       const data = await page.evaluate((i) => window.captureFrame(i), index);
       if (failure || !data) throw failure ?? Error('No frame');
       return Buffer.from(data, 'base64');
     };
+    if (failure) throw failure;
+    const gpu = report(await page.evaluate(() => window.studioGpu));
+    diagnostics.gpu = gpu;
+    if (gpu.vendor === 'nvidia') monitor = thermalMonitor();
+    console.log('Rendering on', gpu.model, gpu.api);
     if (action === 'match') {
-      const final = await publishBoards('match-' + tag, (dir) =>
-        matchLight(browser, page, selected[0], dir, grab),
-      );
+      const final = await publishBoards('match-' + tag, async (dir) => ({
+        ...(await matchLight(browser, page, selected[0], dir, grab)),
+        gpu,
+      }));
       console.log(final + '/proposal.json');
       return;
     }
@@ -525,11 +546,15 @@ async function exportFilm(url) {
         }
         await sheets(browser, dir, film, selected);
         for (const concern of lighting) console.warn(concern);
+        diagnostics.thermal = await monitor?.snapshot();
         return { lighting, diagnostics };
       });
       console.log(final);
       return;
     }
+    const encoder = selectEncoder(opts.encoder, gpu, width, height, fps);
+    diagnostics.encoder = encoder[1];
+    console.log('Encoding with', encoder[1]);
     const common = await hashFiles([
       'studio.mjs',
       'index.html',
@@ -556,7 +581,8 @@ async function exportFilm(url) {
             fps,
             film.seed,
             browser.version(),
-            !!opts.software,
+            gpu,
+            encoder,
           ]),
         )
         .digest('hex')
@@ -568,7 +594,7 @@ async function exportFilm(url) {
         console.log('Reused', shot.id);
       } else {
         console.log('Rendering', shot.id, shot.frames, 'frames');
-        await encode(cut, file, grab);
+        await encode(cut, file, grab, encoder);
       }
       list.push('file ' + name);
     }
@@ -592,6 +618,7 @@ async function exportFilm(url) {
     verify(output + '.partial.mp4', end - start);
     if (audio && !probe(output + '.partial.mp4', 'a')) throw Error('Audio missing');
     renameSync(output + '.partial.mp4', output + '.mp4');
+    diagnostics.thermal = await monitor?.snapshot();
     writeFileSync(
       output + '.quality.json',
       JSON.stringify({ ...diagnostics, sha256: await digest(output + '.mp4') }, null, 2),
@@ -601,6 +628,7 @@ async function exportFilm(url) {
     else rmSync(output + '.srt', { force: true });
     console.log(output + '.mp4');
   } finally {
+    monitor?.close();
     await browser.close();
   }
 }
@@ -614,8 +642,31 @@ await new Promise((ok, bad) =>
   server.once('error', bad).listen(Number(opts.port ?? 0), '127.0.0.1', ok),
 );
 const url = 'http://127.0.0.1:' + server.address().port;
-if (!capture) console.log('Open', url, '• Ctrl+C to stop');
-else
+if (!capture) {
+  console.log('Open', url, '• Ctrl+C to stop');
+  if (!opts['serve-only'] && (policy.requireNvidia || policy.mode === 'software')) {
+    const { browser, report } = await launch(policy, false);
+    try {
+      const page = await browser.newPage();
+      await page.goto(url);
+      await page.waitForFunction(() => window.studioGpu || window.failure);
+      const { identity, error } = await page.evaluate(() => ({
+        identity: window.studioGpu,
+        error: window.failure,
+      }));
+      if (error) throw Error(error);
+      console.log('Preview on', report(identity).model);
+      await new Promise((resolve) => {
+        page.once('close', resolve);
+        browser.once('disconnected', resolve);
+      });
+    } finally {
+      await browser.close();
+      server.closeAllConnections();
+      server.close();
+    }
+  }
+} else
   try {
     await exportFilm(url);
   } finally {

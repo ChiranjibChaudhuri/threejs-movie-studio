@@ -1,6 +1,6 @@
 {
   "name": "threejs-film",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "node studio.mjs check",
+    "gpu": "node studio.mjs gpu",
     "preview": "node studio.mjs preview",
     "boards": "node studio.mjs boards",
     "match": "node studio.mjs match",
