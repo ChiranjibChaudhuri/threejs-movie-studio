@@ -55,6 +55,8 @@ if (portrait) {
     run('studio.mjs', 'trace', ...width, '--frame', '52', '--count', '3', '--samples', '8', '--denoise');
 }
 if (performer) {
+  npm('--prefix', 'forge', ...install);
+  run('--test', 'forge/forge.test.mjs');
   const data = load('out/check-film-3840x2160.json').shots.Catch;
   assert.ok(data.contactError < 0.001 && data.footDrift < 0.001);
   if (mode === '--gpu') {

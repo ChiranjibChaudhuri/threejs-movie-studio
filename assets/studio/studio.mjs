@@ -381,6 +381,9 @@ async function encode(cut, file, grab, encoder) {
     for (let f = cut.start; f < cut.end; f++) {
       const png = await grab(f);
       await new Promise((ok, bad) => proc.stdin.write(png, (e) => (e ? bad(e) : ok())));
+      const written = f - cut.start + 1;
+      if (written % fps === 0 || f + 1 === cut.end)
+        console.log('Sent', written, 'of', cut.end - cut.start, 'frames to encoder');
     }
     proc.stdin.end();
     if ((await done) !== 0) throw Error('Encoder failed for ' + file);
@@ -570,11 +573,14 @@ async function exportFilm(url) {
       }
       return;
     }
+    // Cold UHD WebGL contexts can take longer to initialise after a heavy trace.
     await page
-      .waitForFunction(() => window.captureFrame || window.failure, null, { timeout: 20000 })
+      .waitForFunction(() => !!window.captureFrame || !!window.failure, null, { timeout: 120000 })
       .catch((e) => {
         throw failure ?? e;
       });
+    const bootFailure = await page.evaluate(() => window.failure);
+    if (bootFailure) throw Error(bootFailure);
     const grab = async (index) => {
       await monitor?.beforeFrame();
       if (failure) throw failure;

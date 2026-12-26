@@ -2,6 +2,7 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, renameSync } from '
 import { resolve, dirname } from 'node:path';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
+import { validate } from './validate.mjs';
 import { reconstruct } from './neural.mjs';
 import { contiguous, normalize, writeModel } from './mesh.mjs';
 
@@ -49,6 +50,7 @@ const raw = await reconstruct(bytes, options);
 const mesh = options.rig ? contiguous(raw) : raw;
 normalize(mesh, options);
 const glb = await writeModel(mesh, bytes, options);
+const validation = await validate(glb);
 mkdirSync(dirname(output), { recursive: true });
 writeFileSync(output + '.tmp', glb);
 renameSync(output + '.tmp', output);
@@ -57,4 +59,5 @@ console.log(output, {
   vertices: mesh.positions.length,
   triangles: mesh.indices.length / 3,
   rig: options.rig,
+  validation,
 });

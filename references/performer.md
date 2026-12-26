@@ -24,12 +24,15 @@ The starter includes the original transparent concept, fitted skinned GLB, physi
 
 ```sh
 npm --prefix forge ci --ignore-scripts
+node --test forge/forge.test.mjs
 node forge/build.mjs --image reference/actor.png --height 1.65 --resolution 144 --rig --output out/base.glb
 node forge/build.mjs --image reference/actor.png --height 1.65 --resolution 144 --project --rig --output media/actor.glb
 node forge/build.mjs --image reference/parcel.png --height 0.28 --output media/parcel.glb
 ```
 
 The first build downloads a pinned quantized encoder of about 436 MB and a small decoder. The optional `--full` encoder is larger. Files are verified against SHA-256 digests and cached under `forge/models/`. The encoder and decoder run on the CPU through ONNX Runtime. The browser handles NVIDIA rendering. The tool keeps input images local and caches image-specific features. Keep this folder private and outside project archives. Use `--offline` with cached models, `--resolution` from 48 to 256 and `--force` only to replace a chosen GLB. Sampling work grows cubically.
+
+The builder checks each new file with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) before writing it. Errors stop export. Review warnings and run `node forge/validate.mjs media/actor.glb` after later edits. Validation checks file structure and data. It cannot judge resemblance, weight distribution or motion.
 
 The reconstruction predicts unseen surfaces. A single view cannot recover exact rear markings, fingers, teeth or topology. The default mesh uses neural vertex colors. Optional `--project` aligns front bounds and tests triangle visibility with a depth buffer. It can stretch detail near the silhouette and at occlusions. Prefer a new UV unwrap and authored textures for a hero turn. Optional `--rig` keeps the largest connected component and estimates a 21-joint skeleton with up to four weights per vertex. Check for missing detached parts. The estimator assumes standing humanoid proportions. Choose a separate quadruped, wing or tentacle rig for other anatomy.
 
