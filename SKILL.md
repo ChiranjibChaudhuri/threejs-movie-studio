@@ -3,7 +3,7 @@ name: threejs-movie-studio
 description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers image-guided character design, realistic faces, GLB rigs, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery.
 ---
 
-# Three.js Movie Studio
+# Three.js Movie Studio 2.0
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -27,7 +27,8 @@ For character acting, close-ups, realistic materials or image-guided development
 - Use supplied designs first. When a new character or mood needs visual development, generate a consistent turnaround and acting or lighting sheet with available image generation. Compare actual rendered poses with the sheet. Keep reference art distinct from finished frames.
 - Stage what the performer notices, where the eyes land and how the face and body respond. Animate lids, brows, cheeks, jaw, lips and breath on distinct timings. Preserve agreed identity, world scale, eyelines and emotional state across cuts.
 - Prove the look in motion before scaling up. Improve geometry and rigging when silhouettes or expressions fail, texture and light when surfaces fail. For requested photographic fidelity, show the actual quality reached and identify any asset or renderer limits.
-- For cinematic environments, reference matching, ray tracing or engine choices, use [Rendering options](references/rendering.md). The optional WebGPU pass produces a path-traced still for comparison. Keep ordinary movies on the tested WebGL path by default.
+- For cinematic environments, reference matching, ray tracing or engine choices, use [Rendering options](references/rendering.md). Default to WebGL for movies. WebGPU can trace a still or a short sequence and preserve unfiltered frames.
+- For the integrated workflow, use [Studio 2 controls](references/studio-2.md). Run the actual film through preflight. Inspect the resulting frame events for skeletal drift, eye limits, rapid head turns, jaw overdrive and cut continuity. Resolve or explain each relevant warning. Review lighting proposals against a guide before adopting the changes. Compare adjacent lens samples and inspect unfiltered frames when noise reduction is used.
 
 ## Detail review is part of production
 

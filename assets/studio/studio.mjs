@@ -17,8 +17,10 @@ import { spawn, execFileSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { parseArgs } from 'node:util';
 import { chromium } from 'playwright-core';
-import { sheets, studySource, studySheet } from './boards.mjs';
+import { sheets, publishBoards, studySheet } from './boards.mjs';
+import { matchLight } from './match.mjs';
 import { timeline, subtitles } from './src/timeline.js';
+import { preflight } from './quality.mjs';
 
 process.chdir(dirname(fileURLToPath(import.meta.url)));
 const {
@@ -31,26 +33,39 @@ const {
     shot: { type: 'string' },
     frame: { type: 'string' },
     samples: { type: 'string' },
+    count: { type: 'string' },
+    denoise: { type: 'boolean' },
     force: { type: 'boolean' },
     software: { type: 'boolean' },
+    draft: { type: 'boolean' },
     port: { type: 'string' },
   },
 });
 const trace = action === 'trace';
 if (
   extra.length ||
-  !['preview', 'check', 'boards', 'render', 'trace'].includes(action) ||
-  (!trace && (opts.frame !== undefined || opts.samples !== undefined))
+  !['preview', 'check', 'boards', 'render', 'trace', 'match'].includes(action) ||
+  (!trace &&
+    (opts.frame !== undefined || opts.samples !== undefined || opts.count !== undefined || opts.denoise))
 )
   throw Error(
-    'Usage: node studio.mjs check|preview|boards|render [--width 960] [--shot ID] [--force] [--software] or trace --shot ID --frame 0 [--samples 64]',
+    'Usage: node studio.mjs check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64]',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
+if (opts.draft && trace) throw Error('Draft is only for WebGL');
 const { cuts, tracks, subs } = timeline(film);
 const { fps } = film;
 const selected = opts.shot ? cuts.filter((c) => c.shot.id === opts.shot) : cuts;
 if (!selected.length) throw Error('Unknown shot ' + opts.shot);
+if (
+  action === 'match' &&
+  (selected.length !== 1 ||
+    selected[0].shot.stage !== 'portrait' ||
+    !selected[0].shot.study?.zones?.length)
+)
+  throw Error('Select one portrait shot with reference zones for match');
 const frame = Number(opts.frame ?? 0),
+  count = Number(opts.count ?? 1),
   samples = Number(opts.samples ?? 64);
 const traceModules = 'trace/node_modules/';
 if (trace) {
@@ -60,10 +75,15 @@ if (trace) {
     !Number.isSafeInteger(frame) ||
     frame < 0 ||
     frame >= selected[0].shot.frames ||
+    !Number.isSafeInteger(count) ||
+    count < 1 ||
+    frame + count > selected[0].shot.frames ||
     !Number.isSafeInteger(samples) ||
     samples < 1
   )
-    throw Error('Trace needs a single --shot, valid local --frame, positive --samples and WebGPU.');
+    throw Error(
+      'Trace needs a single --shot, valid local --frame and --count, positive --samples and WebGPU.',
+    );
   for (const mod of ['three-gpu-pathtracer', 'three-mesh-bvh'])
     if (!existsSync(traceModules + mod + '/package.json'))
       throw Error('Install optional path tracing tools with npm --prefix ./trace ci --ignore-scripts');
@@ -76,13 +96,14 @@ const width = Number(
   opts.width ??
     (['render', 'check'].includes(action)
       ? film.width
-      : Math.min(film.width, trace ? 480 : action === 'boards' ? 640 : 1280)),
+      : Math.min(film.width, trace ? 480 : ['match', 'boards'].includes(action) ? 640 : 1280)),
 );
 const height = 2 * Math.round((width * film.height) / film.width / 2);
 if (!Number.isInteger(width) || width % 2 || width < 2 || height < 2)
   throw Error('Use a positive even width');
 const capture = action !== 'preview';
-const tag = (opts.shot ? 'shot-' + opts.shot : 'film') + '-' + width + 'x' + height;
+const tag =
+  (opts.shot ? 'shot-' + opts.shot : 'film') + '-' + width + 'x' + height + (opts.draft ? '-draft' : '');
 const cache = 'out/cache';
 mkdirSync(cache, { recursive: true });
 const ff = (...args) =>
@@ -106,6 +127,11 @@ const stageFile = (name) => 'src/stages/' + name + '.js';
 for (const { shot } of cuts)
   if (!existsSync(stageFile(shot.stage))) throw Error('Missing stage ' + shot.stage);
 for (const { file } of tracks) if (!existsSync(file)) throw Error('Missing ' + file);
+const diagnostics = await preflight(film, selected, {
+  study: ['check', 'boards', 'match'].includes(action),
+});
+if (opts.draft || action === 'preview') for (const shot of film.shots) delete shot.lens;
+for (const event of diagnostics.events) console.warn('F' + event.frame, event.title, event.text);
 console.log(
   film.title,
   '|',
@@ -131,7 +157,7 @@ if (action === 'check' || action === 'render') {
   }
 }
 if (action === 'check') {
-  for (const { shot } of selected) if (shot.study) studySource(shot);
+  writeFileSync('out/check-' + tag + '.json', JSON.stringify(diagnostics, null, 2));
   console.table(
     cuts.map((c) => ({ id: c.shot.id, first: c.start, last: c.end - 1, beat: c.shot.beat })),
   );
@@ -192,7 +218,7 @@ function mix() {
   );
   return file;
 }
-const audio = action === 'boards' || trace ? null : mix();
+const audio = ['boards', 'match'].includes(action) || trace ? null : mix();
 const roots = { '/vendor/': 'node_modules/three', '/src/': 'src', '/media/': 'media' };
 if (trace)
   Object.assign(roots, {
@@ -369,20 +395,78 @@ async function exportFilm(url) {
     await page.goto(url);
     if (trace) {
       const shot = selected[0].shot;
-      const name =
-        'out/trace-' + shot.id + '-f' + frame + '-' + width + 'x' + height + '-' + samples + 'spp';
-      if (failure) throw failure;
-      const info = await page.evaluate((args) => window.traceStill(args), { shot, frame, samples });
-      if (failure) throw failure;
-      const png = await page.locator('canvas').screenshot();
-      if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || info.minimum < samples)
-        throw Error('Incomplete path tracing proof');
-      writeFileSync(name + '.png', png);
-      writeFileSync(
-        name + '.json',
-        JSON.stringify({ shot: shot.id, frame, width, height, samples, ...info }, null, 2),
-      );
-      console.log(name + '.png', info);
+      const suffix = '-' + width + 'x' + height + '-' + samples + 'spp';
+      const prefix = 'out/trace-' + shot.id + '-f';
+      const reports = [];
+      for (let local = frame; local < frame + count; local++) {
+        // A fresh page releases the previous BVH and all accumulation buffers.
+        if (local !== frame) await page.reload();
+        await page.waitForFunction(() => typeof window.traceStill === 'function');
+        const name = prefix + local + suffix;
+        if (failure) throw failure;
+        const info = await page.evaluate((args) => window.traceStill(args), {
+          shot,
+          frame: local,
+          samples,
+        });
+        if (failure) throw failure;
+        const png = await page.locator('canvas').screenshot();
+        if (png.readUInt32BE(16) !== width || png.readUInt32BE(20) !== height || info.minimum < samples)
+          throw Error('Incomplete path tracing proof');
+        writeFileSync(name + '.png', png);
+        writeFileSync(
+          name + '.json',
+          JSON.stringify(
+            { shot: shot.id, frame: local, width, height, samples, lighting: shot.lighting, ...info },
+            null,
+            2,
+          ),
+        );
+        if (opts.denoise)
+          ff(
+            '-i',
+            name + '.png',
+            '-vf',
+            'format=yuv444p,nlmeans=s=12:p=5:r=11,format=rgb24',
+            '-frames:v',
+            '1',
+            name + '-filtered.png',
+          );
+        reports.push({ frame: local, ...info });
+        console.log(name + '.png', info);
+      }
+      if (count > 1) {
+        const sequence =
+          prefix + frame + '-to-' + (frame + count - 1) + suffix + (opts.denoise ? '-filtered' : '');
+        const tmp = sequence + '.partial.mp4';
+        ff(
+          '-framerate',
+          String(fps),
+          '-start_number',
+          String(frame),
+          '-i',
+          prefix + '%d' + suffix + (opts.denoise ? '-filtered' : '') + '.png',
+          '-frames:v',
+          String(count),
+          ...(opts.denoise ? ['-vf', 'hqdn3d=2:2:3:2'] : []),
+          '-c:v',
+          'libx264',
+          '-crf',
+          '16',
+          '-pix_fmt',
+          'yuv420p',
+          '-movflags',
+          '+faststart',
+          tmp,
+        );
+        verify(tmp, count);
+        renameSync(tmp, sequence + '.mp4');
+        writeFileSync(
+          sequence + '.json',
+          JSON.stringify({ fps, denoise: !!opts.denoise, reports }, null, 2),
+        );
+        console.log(sequence + '.mp4');
+      }
       return;
     }
     await page
@@ -396,26 +480,53 @@ async function exportFilm(url) {
       if (failure || !data) throw failure ?? Error('No frame');
       return Buffer.from(data, 'base64');
     };
+    if (action === 'match') {
+      const final = await publishBoards('match-' + tag, (dir) =>
+        matchLight(browser, page, selected[0], dir, grab),
+      );
+      console.log(final + '/proposal.json');
+      return;
+    }
     if (action === 'boards') {
-      const dir = 'out/boards-' + tag;
-      mkdirSync(dir, { recursive: true });
-      for (const { shot, start, end } of selected) {
-        for (const [label, index] of [
-          ['in', start],
-          ['mid', Math.floor((start + end) / 2)],
-          ['out', end - 1],
-        ]) {
-          writeFileSync(dir + '/' + shot.id + '-' + label + '.png', await grab(index));
+      const final = await publishBoards('boards-' + tag, async (dir) => {
+        const lighting = [];
+        for (const { shot, start, end } of selected) {
+          for (const [label, index] of [
+            ['in', start],
+            ['mid', Math.floor((start + end) / 2)],
+            ['out', end - 1],
+          ]) {
+            writeFileSync(dir + '/' + shot.id + '-' + label + '.png', await grab(index));
+          }
+          if (shot.study) {
+            for (const frame of shot.study.frames)
+              writeFileSync(dir + '/' + shot.id + '-f' + frame + '.png', await grab(start + frame));
+            const zones = await studySheet(browser, dir, shot);
+            for (const z of zones ?? []) {
+              const reason =
+                Math.abs(z.medianLumaDelta) > 15
+                  ? 'Brightness differs from guide'
+                  : z.render.p90 >= 252
+                    ? 'Check clipped highlights'
+                    : z.render.p10 <= 3
+                      ? 'Check crushed shadows'
+                      : null;
+              if (reason)
+                lighting.push({
+                  shot: shot.id,
+                  frame: z.frame,
+                  zone: z.name,
+                  reason,
+                  delta: z.medianLumaDelta,
+                });
+            }
+          }
         }
-        if (shot.study) {
-          studySource(shot);
-          for (const frame of shot.study.frames)
-            writeFileSync(dir + '/' + shot.id + '-f' + frame + '.png', await grab(start + frame));
-          await studySheet(browser, dir, shot);
-        }
-      }
-      await sheets(browser, dir, film, selected);
-      console.log(dir);
+        await sheets(browser, dir, film, selected);
+        for (const concern of lighting) console.warn(concern);
+        return { lighting, diagnostics };
+      });
+      console.log(final);
       return;
     }
     const common = await hashFiles([
@@ -424,6 +535,7 @@ async function exportFilm(url) {
       'package-lock.json',
       'src/player.js',
       'src/timeline.js',
+      'src/measure.js',
       'src/shared',
       'media',
     ]);
@@ -479,6 +591,10 @@ async function exportFilm(url) {
     verify(output + '.partial.mp4', end - start);
     if (audio && !probe(output + '.partial.mp4', 'a')) throw Error('Audio missing');
     renameSync(output + '.partial.mp4', output + '.mp4');
+    writeFileSync(
+      output + '.quality.json',
+      JSON.stringify({ ...diagnostics, sha256: await digest(output + '.mp4') }, null, 2),
+    );
     const srt = subtitles(subs, fps, start, end);
     if (srt) writeFileSync(output + '.srt', srt);
     else rmSync(output + '.srt', { force: true });
@@ -486,6 +602,11 @@ async function exportFilm(url) {
   } finally {
     await browser.close();
   }
+}
+async function digest(file) {
+  const hash = createHash('sha256');
+  for await (const chunk of createReadStream(file)) hash.update(chunk);
+  return hash.digest('hex');
 }
 const server = createServer(serve);
 await new Promise((ok, bad) =>

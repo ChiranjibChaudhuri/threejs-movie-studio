@@ -27,6 +27,8 @@ Any shot may include `"study":{"reference":"Acting.png","frames":[9,53,109]}`. P
 
 ## Edit
 
+See [Studio 2 controls](studio-2.md) for the shot settings, automatic lighting comparison, quality reports and path-traced sequences. Preview uses one instantaneous sample. Use boards and render for the final lens treatment. A successful board rebuild moves the prior snapshot to private `out/history/`. Deliver only the intended files in the current snapshot and check its manifest first. Never distribute the whole output folder.
+
 `film.json` contains title, positive integer fps up to 120, even width and height, nonnegative seed, and an ordered array of shots. Each shot has a unique stable `id`, `stage`, integer `frames` and optional `offset` in frames. Use letters, digits, hyphens and underscores for names. Add camera, character, environment, lens and performance options directly to the shot. Changing only the beat description does not animate it. Implement the change in the stage.
 
 - Each `src/stages/<stage>.js` exports `build({renderer,width,height,seed,fps})`. It may be async. Return `{draw,dispose}`. Build once per active stage. Await model, shader, font and texture readiness. Release GPU resources when switching. The sample lives in `meadow.js`.

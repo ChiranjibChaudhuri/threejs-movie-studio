@@ -81,12 +81,16 @@ const approximate = {
 // A separate activity value lets silence release the jaw back to the acting track.
 // Supply either complete visemes or components. A viseme which includes jaw motion must own it.
 function speechTrack({ cues, start = 0, mode = 'named', fade = 0.045 }) {
+  if (!Array.isArray(cues) || !Number.isFinite(fade) || fade <= 0)
+    throw Error('Supply speech.cues and a positive finite fade');
   if (!['named', 'components'].includes(mode) || !Number.isFinite(start))
     throw Error('Expected named or components speech and a finite start');
   const keys = Object.keys(named);
   const map = Object.fromEntries(['X', ...keys].map((k) => [k, keys.map((j) => Number(j === k))]));
   const sample = visemes(cues, map, fade);
-  return (time, weights) => {
+  const required =
+    mode === 'named' ? [...new Set(cues.filter((c) => c.value !== 'X').map((c) => named[c.value]))] : [];
+  const blend = (time, weights) => {
     const values = sample(time - start),
       strength = clamp(values.reduce((a, b) => a + b, 0));
     for (const key in weights) {
@@ -103,6 +107,7 @@ function speechTrack({ cues, start = 0, mode = 'named', fade = 0.045 }) {
         weights[key] = clamp((weights[key] ?? 0) + value * v);
     });
   };
+  return { blend, required };
 }
 
 function checkTimes(rows, length) {
@@ -127,10 +132,25 @@ export function faceTrack({
   blinks = [],
   speech,
   mouthLag = 0.06,
+  muscleMix = 0,
 } = {}) {
-  const rows = beats.map(({ at, mood = 'neutral', amount = 1, set = {} }) => {
-    if (!Object.hasOwn(expressions, mood) || !Number.isFinite(amount) || amount < 0 || amount > 1)
-      throw Error('Invalid facial beat at ' + at);
+  if (!Number.isFinite(muscleMix) || muscleMix < 0 || muscleMix > 1)
+    throw Error('muscleMix must be between 0 and 1');
+  if (!Array.isArray(beats) || !beats.length) throw Error('Supply performance.beats');
+  const rows = beats.map(({ at, mood = 'neutral', amount = 1, set = {} }, i) => {
+    if (
+      !Object.hasOwn(expressions, mood) ||
+      !Number.isFinite(amount) ||
+      amount < 0 ||
+      amount > 1 ||
+      !Number.isFinite(at) ||
+      (i && beats[i - 1].at >= at) ||
+      !set ||
+      typeof set !== 'object' ||
+      Array.isArray(set) ||
+      Object.values(set).some((v) => !Number.isFinite(v) || v < 0 || v > 1)
+    )
+      throw Error('Invalid performance.beats[' + i + '] at ' + at + ' (' + mood + ')');
     const weights = Object.fromEntries(
       Object.entries(expressions[mood]).map(([k, v]) => [k, v * amount]),
     );
@@ -139,10 +159,17 @@ export function faceTrack({
   const names = [...new Set(rows.flatMap((r) => Object.keys(r.weights)))];
   const keys = rows.map(({ at, weights }) => [at, ...names.map((k) => weights[k] ?? 0)]);
   checkTimes(keys, names.length + 1);
-  checkTimes(gaze, 3);
-  if (!Number.isFinite(mouthLag) || !blinks.every(Number.isFinite)) throw Error('Invalid face timing');
+  try {
+    checkTimes(gaze, 3);
+  } catch (err) {
+    throw Error('performance.gaze — ' + err.message);
+  }
+  if (gaze.some(([, x, y]) => Math.max(Math.abs(x), Math.abs(y)) > 1))
+    throw Error('Gaze must be within −1 to 1');
+  if (!Number.isFinite(mouthLag) || !Array.isArray(blinks) || !blinks.every(Number.isFinite))
+    throw Error('Invalid face timing');
   const speak = speech && speechTrack(speech);
-  return (time) => {
+  const sample = (time) => {
     if (!Number.isFinite(time)) throw Error('Invalid performance time');
     const upper = pose(keys, time),
       lower = pose(keys, time - mouthLag);
@@ -151,6 +178,14 @@ export function faceTrack({
     );
     const [x, y] = pose(gaze, time).map((v) => Math.max(-1, Math.min(1, v)));
     for (const side of sides) {
+      // Couple the cheek raiser to the lip corner, and the lower lid to the cheek.
+      if (muscleMix) {
+        const smile = weights['mouthSmile' + side] ?? 0;
+        const cheek = weights['cheekSquint' + side] ?? 0;
+        weights['cheekSquint' + side] = clamp(cheek + muscleMix * 0.26 * smile * (1 - cheek));
+        const tight = weights['eyeSquint' + side] ?? 0;
+        weights['eyeSquint' + side] = clamp(tight + muscleMix * 0.22 * cheek * (1 - tight));
+      }
       let blink = weights['eyeBlink' + side] ?? 0;
       for (const peak of blinks) {
         const t = time - peak - (side === 'Left' ? 0 : 0.007);
@@ -163,9 +198,11 @@ export function faceTrack({
       for (const [dir, v] of Object.entries({ Out: out, In: -out, Up: y, Down: -y }))
         weights['eyeLook' + dir + side] = clamp(v) * (1 - blink);
     }
-    speak?.(time, weights);
-    return { weights, gaze: [x, y] };
+    speak?.blend(time, weights);
+    return { weights, gaze: [x, y], speechKeys: sample.speechKeys };
   };
+  sample.speechKeys = speak?.required ?? [];
+  return sample;
 }
 
 // Match ARKit spellings plus common Blender side suffixes, never by substring.
@@ -256,7 +293,8 @@ export function bindFace(
   const index = new Map(),
     bindings = [],
     found = new Set(),
-    available = new Set();
+    available = new Set(),
+    usable = new Set();
   for (const k of new Set([...channels, ...Object.keys(aliases)])) {
     for (const spelling of [k, ...[aliases[k] ?? []].flat()]) {
       const id = normalize(spelling);
@@ -267,6 +305,9 @@ export function bindFace(
   }
   root.traverse((node) => {
     if (!node.morphTargetDictionary || !include(node)) return;
+    const empty = node.geometry?.attributes?.position
+      ? new Set(inspectFace({ traverse: (fn) => fn(node) })[0]?.empty)
+      : new Set();
     const target = node.morphTargetInfluences,
       seen = new Set();
     for (const [name, i] of Object.entries(node.morphTargetDictionary)) {
@@ -278,9 +319,10 @@ export function bindFace(
       seen.add(i);
       bindings.push({ target, i, key });
       found.add(key);
+      if (!empty.has(name)) usable.add(key);
     }
   });
-  const missing = required.filter((k) => !found.has(k));
+  const missing = required.filter((k) => !usable.has(k));
   if (!found.size || missing.length)
     throw Error(
       'Missing face controls: ' +
@@ -288,10 +330,21 @@ export function bindFace(
         '. Available: ' +
         ([...available].join(', ') || 'none'),
     );
+  function validateSpeech(keys = []) {
+    const gaps = keys.filter((k) => !usable.has(k));
+    if (gaps.length)
+      throw Error(
+        'Missing or empty speech shapes: ' +
+          gaps.join(', ') +
+          '. Map aliases or use speech.mode "components" on a compatible rig.',
+      );
+  }
   return {
     matched: [...found],
     available: [...available],
-    apply({ weights }) {
+    validateSpeech,
+    apply({ weights, speechKeys }) {
+      validateSpeech(speechKeys);
       for (const { target, i, key } of bindings) {
         const v = weights[key] ?? 0;
         if (!Number.isFinite(v)) throw Error('Non-finite face weight ' + key);

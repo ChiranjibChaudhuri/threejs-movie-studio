@@ -1,5 +1,42 @@
-import { readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import {
+  readFileSync,
+  realpathSync,
+  writeFileSync,
+  mkdirSync,
+  mkdtempSync,
+  existsSync,
+  renameSync,
+  readdirSync,
+} from 'node:fs';
 import { resolve, sep } from 'node:path';
+
+// A folder is a single snapshot. Never copy old guide sheets into a new review.
+export async function publishBoards(name, build) {
+  if (!/^[a-z0-9_-]+$/i.test(name)) throw Error('Invalid board name');
+  const final = 'out/' + name;
+  mkdirSync('out/cache', { recursive: true });
+  const dir = mkdtempSync('out/cache/staging-');
+  const metadata = await build(dir);
+  writeFileSync(
+    dir + '/manifest.json',
+    JSON.stringify({ ...metadata, files: readdirSync(dir).sort() }, null, 2),
+  );
+  let archived;
+  if (existsSync(final)) {
+    if (!existsSync(final + '/manifest.json') && !existsSync(final + '/sheet-001.jpg'))
+      throw Error('Choose a different board destination. Unrecognized folder ' + final);
+    mkdirSync('out/history', { recursive: true });
+    archived = 'out/history/' + name + '-' + dir.split('-').at(-1);
+    renameSync(final, archived);
+  }
+  try {
+    renameSync(dir, final);
+  } catch (err) {
+    if (archived && !existsSync(final)) renameSync(archived, final);
+    throw err;
+  }
+  return final;
+}
 
 // Keep art direction outside the preview server. Read only a local, explicitly selected still.
 export function studySource(shot) {
@@ -111,6 +148,7 @@ export async function studySheet(browser, dir, shot) {
         });
       }, shot.study);
       writeFileSync(dir + '/' + shot.id + '-zones.json', JSON.stringify(report, null, 2));
+      return report;
     }
   } finally {
     await page.close();

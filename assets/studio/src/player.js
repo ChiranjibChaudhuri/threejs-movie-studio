@@ -22,14 +22,23 @@ renderer.toneMappingExposure = 1.08;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = T.PCFShadowMap;
 renderer.domElement.addEventListener('webglcontextlost', () => fail('WebGL context lost'));
-let stage, stageName;
+let stage, stageName, lighting;
 async function draw(absolute) {
   const cut = cuts.find((c) => absolute < c.end);
   const { shot } = cut;
-  if (stageName !== shot.stage) {
+  const nextLighting = JSON.stringify(shot.lighting);
+  if (stageName !== shot.stage || lighting !== nextLighting) {
     stage?.dispose?.();
     const { build } = await import('./stages/' + shot.stage + '.js');
-    stage = await build({ renderer, width, height, seed: film.seed, fps: film.fps });
+    stage = await build({
+      renderer,
+      width,
+      height,
+      seed: film.seed,
+      fps: film.fps,
+      lighting: shot.lighting,
+    });
+    lighting = nextLighting;
     stageName = shot.stage;
   }
   const frame = absolute - cut.start;
@@ -39,6 +48,10 @@ async function draw(absolute) {
 }
 
 if (capture) {
+  window.testLighting = (id, settings) => {
+    const cut = cuts.find((c) => c.shot.id === id);
+    cut.shot.lighting = settings;
+  };
   window.captureFrame = async (index) => {
     await draw(index);
     return renderer.domElement.toDataURL('image/png').split(',')[1];

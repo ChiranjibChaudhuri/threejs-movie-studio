@@ -2,6 +2,7 @@ import * as T from 'three';
 import { pip } from '../shared/pip.js';
 import { valley, glowMap, glow } from '../shared/valley.js';
 import { ease, mix, release } from '../shared/motion.js';
+import { cinema } from '../shared/cinema.js';
 
 export function build({ renderer, width, height, seed }) {
   const scene = new T.Scene();
@@ -103,7 +104,13 @@ export function build({ renderer, width, height, seed }) {
     camera.lookAt(look);
     camera.updateProjectionMatrix();
     landscape(time, camera);
-    renderer.render(scene, camera);
   }
-  return { draw, dispose: () => release(scene) };
+  const film = cinema(renderer, scene, camera, draw);
+  return {
+    draw: film.draw,
+    dispose() {
+      film.dispose();
+      release(scene);
+    },
+  };
 }
