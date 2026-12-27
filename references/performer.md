@@ -14,7 +14,9 @@ npm run boards -- --width 960
 npm run preview
 ```
 
-The starter includes the original transparent concept, fitted skinned GLB, physics samples and shot. Preview, boards, tests and WebGL rendering work without model weights or a reconstruction dependency. Inspect the six chosen frames alongside the concept in `out/boards-film-960x540/Catch-study.jpg`. Study the eye direction before the head turns, the ball's closest point to the floor, the paw contact and the expression as the character looks back up. Compare both shoulders throughout the turn.
+The starter includes the original transparent front and rear concepts, fitted skinned GLB, physics samples and shot. Preview, boards, tests and WebGL rendering work without model weights or a reconstruction dependency. Inspect the six chosen frames alongside the concept in `out/boards-film-960x540/Catch-study.jpg`. Study the eye direction before the head turns, the ball's closest point to the floor, the paw contact and the expression as the character looks back up. Compare both shoulders throughout the turn.
+
+Open **Rig review** in preview. Orbit a paused frame, compare the paw and face views and toggle the skeleton. For the longer moving handoff and a simulated sorting machine, follow [Physics and motion](physics.md).
 
 ## Make a new model
 
@@ -27,6 +29,7 @@ npm --prefix forge ci --ignore-scripts
 node --test forge/forge.test.mjs
 node forge/build.mjs --image reference/actor.png --height 1.65 --resolution 144 --rig --output out/base.glb
 node forge/build.mjs --image reference/actor.png --height 1.65 --resolution 144 --project --rig --output media/actor.glb
+node forge/build.mjs --image reference/actor.png --back reference/rear.png --height 1.65 --resolution 144 --rig --output media/turnaround.glb
 node forge/build.mjs --image reference/parcel.png --height 0.28 --output media/parcel.glb
 ```
 
@@ -34,9 +37,9 @@ The first build downloads a pinned quantized encoder of about 436 MB and a small
 
 The builder checks each new file with the [Khronos glTF Validator](https://github.com/KhronosGroup/glTF-Validator) before writing it. Errors stop export. Review warnings and run `node forge/validate.mjs media/actor.glb` after later edits. Validation checks file structure and data. It cannot judge resemblance, weight distribution or motion.
 
-The reconstruction predicts unseen surfaces. A single view cannot recover exact rear markings, fingers, teeth or topology. The default mesh uses neural vertex colors. Optional `--project` aligns front bounds and tests triangle visibility with a depth buffer. It can stretch detail near the silhouette and at occlusions. Prefer a new UV unwrap and authored textures for a hero turn. Optional `--rig` keeps the largest connected component and estimates a 21-joint skeleton with up to four weights per vertex. Check for missing detached parts. The estimator assumes standing humanoid proportions. Choose a separate quadruped, wing or tentacle rig for other anatomy.
+The reconstruction predicts unseen surfaces. A single view cannot recover exact rear markings, fingers, teeth or topology. The default mesh uses neural vertex colors. Optional `--project` aligns front bounds and tests triangle visibility with a depth buffer. It can stretch detail near the silhouette and at occlusions. For a rear view, use `--back` with an isolated transparent rear PNG in the same stance, scale and lighting. Match shoulder, cuff, heel and collar heights first. The studio mirrors the projection axis and tests visibility from behind, packing both views into one atlas. Geometry is still inferred from the front. Check side seams and the tops of shoulders. Prefer authored UVs and textures for a hero turn. Optional `--rig` keeps the largest connected component and estimates a 21-joint skeleton with up to four weights per vertex. Check for missing detached parts. The estimator assumes standing humanoid proportions. Choose a separate quadruped, wing or tentacle rig for other anatomy.
 
-Load the GLB with GLTFLoader in a new stage. Set the shot's stage and study reference accordingly. The GLB stores a rest pose. Individual motion, facial shapes, hair, tail, costume fit and blocking belong to the actor in the stage code. For a different performer, remeasure those landmarks, build its own expression targets and adapt contact points before reusing the shot. Use the [human portrait workflow](character-studio.md) for expression panels and speech on the fitted human head. Fern has a closed muzzle, no phoneme rig.
+Load the GLB with GLTFLoader in a new stage. Set the shot's stage and study reference accordingly. The GLB stores a rest pose. Individual motion, facial shapes, hair, tail, costume fit and blocking belong to the actor in the stage code. For a different performer, remeasure those landmarks, build its own expression targets and adapt contact points before reusing the shot. Use the [human portrait workflow](character-studio.md) for expression panels and speech on the fitted human head. Fern has moving eyelids, a hinged jaw expression, an oral cavity and a tongue. Speech still needs timed phoneme shapes.
 
 ## Reproduce or adjust Fern
 
@@ -46,11 +49,11 @@ node forge/physics.mjs
 npm run check
 ```
 
-The source cutout was created with built-in image generation. Its brief is in `reference/Fern-prompt.txt`. The sample uses a digest-checked image, a 192³ field, a manually bounded back volume and a calibrated front projection in `reference/Fern-fit.json`. This fit is specific to the sample. Inspect `forge/mesh.mjs` for joint placement and binding. The world uses +Y up and +Z forward. L is the actor's left.
+The two cutouts were created with built-in image generation. The briefs are in `reference/Fern-prompt.txt` and `reference/Fern-rear-prompt.txt`. The sample uses digest-checked images, a 192³ field, a manually bounded back volume and a calibrated front projection in `reference/Fern-fit.json`. This fit is specific to the sample. Inspect `forge/mesh.mjs` for joint placement and binding. The world uses +Y up and +Z forward. L is the actor's left.
 
 - **Contact and weight.** `forge/physics.mjs` replaces the baked `src/shared/flight.json`. Rapier advances a 120 g sphere of radius 83 mm at 240 Hz with gravity, friction, spin, restitution and continuous collision detection. The loop and decoration are visual details. The deliberate transition to a paw constraint occurs at 1.055 s. For new action, adjust the launch, solver and handoff together. Inspect velocity as well as position at the catch. This is a rigid prop with authored character animation.
 - **Acting.** `src/shared/fern.js` solves two-link legs and arms in world space. Use `src/shared/kinematics.js` on rigid unit-scale chains. Place the bend direction away from the target axis. The ear and tail tracks use fixed-rate damped springs so retakes can seek freely. `src/shared/coat.js` creates local facial targets, tapered skinned guard hairs and a curved brush. Test a full blink, a moment of recognition and the opposing head and eye turns. For new facial anatomy, fit eyeballs, lids, muzzle and jaw to real landmarks.
-- **Checks.** `checks/express.mjs` poses the loaded skeleton, tests one floor impact and rejects contact, grip, reach or ankle error of 1 mm or more. Joint checks cannot detect a folded sleeve, mesh penetration or a floating toe. Step through frames 12–15 and 24–32 at native size. Review the silhouette and contact shadow as the camera pushes in.
+- **Checks.** `checks/express.mjs` poses the loaded skeleton, tests one floor impact and rejects contact, grip, reach or ankle error of 1 mm or more. The mesh probe separately tracks deformed sole and palm vertices, sleeve edge stretch and local joint speed. Inspect the frames with the highest readings. These sampled regions cannot rule out self-intersections elsewhere. Step through frames 12–15 and 24–32 at native size. Review the silhouette and contact shadow as the camera pushes in.
 
 ## Native UHD and path tracing
 

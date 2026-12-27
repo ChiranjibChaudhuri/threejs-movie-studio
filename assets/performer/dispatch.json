@@ -1,0 +1,74 @@
+{
+  "title": "The Last Dispatch",
+  "width": 3840,
+  "height": 2160,
+  "fps": 24,
+  "seed": 431,
+  "shots": [
+    {
+      "id": "Intake",
+      "stage": "dispatch",
+      "offset": 0,
+      "frames": 44,
+      "beat": "A courier catches the last brass signal bell of the evening.",
+      "lens": {
+        "samples": 3,
+        "shutter": 104,
+        "aperture": 0.0025,
+        "focus": 1.6
+      }
+    },
+    {
+      "id": "Pass",
+      "stage": "dispatch",
+      "offset": 44,
+      "frames": 45,
+      "beat": "Two planted steps. She passes the bell onto the sorting chute.",
+      "lens": {
+        "samples": 3,
+        "shutter": 104,
+        "aperture": 0.0025,
+        "focus": 1.6
+      }
+    },
+    {
+      "id": "Transfer",
+      "stage": "dispatch",
+      "offset": 89,
+      "frames": 22,
+      "beat": "A brass paddle turns on its hinge.",
+      "lens": {
+        "samples": 3,
+        "shutter": 104,
+        "aperture": 0.0025,
+        "focus": 1.6
+      }
+    },
+    {
+      "id": "Cascade",
+      "stage": "dispatch",
+      "offset": 111,
+      "frames": 71,
+      "beat": "Seven shipping markers fall in sequence. A parcel stack spills onto the platform.",
+      "lens": {
+        "samples": 3,
+        "shutter": 104,
+        "aperture": 0.0025,
+        "focus": 1.6
+      }
+    },
+    {
+      "id": "Receipt",
+      "stage": "dispatch",
+      "offset": 182,
+      "frames": 44,
+      "beat": "Fern hears the thump, then turns to the camera.",
+      "lens": {
+        "samples": 3,
+        "shutter": 104,
+        "aperture": 0.0025,
+        "focus": 1.6
+      }
+    }
+  ]
+}

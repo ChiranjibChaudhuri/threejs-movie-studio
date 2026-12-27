@@ -1,5 +1,6 @@
 import * as T from 'three/webgpu';
 import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
+import { traceBounds } from './shared/trace-bounds.js';
 import { timing } from './timeline.js';
 import { webgpuIdentity, verifyGpu } from './shared/gpu.js';
 
@@ -53,6 +54,7 @@ async function openSession(shot, samples, grid) {
     maxBounces: grid.bounces,
   });
   return {
+    bounds: traceBounds(),
     renderer,
     tracer,
     device,
@@ -67,6 +69,10 @@ async function openSession(shot, samples, grid) {
   };
 }
 let session;
+window.traceAdapter = async ({ shot, samples, grid }) => {
+  session ??= await openSession(shot, samples, grid);
+  return session.gpu;
+};
 window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
   const start = performance.now();
   const warm = !!session;
@@ -74,7 +80,8 @@ window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
   const { renderer, tracer, device, gpu, stage, film, width, height, check } = session;
   check();
   const args = { renderer, width, height, seed: film.seed, ...timing(shot, frame, film.fps) };
-  if (tile === 0) {
+  const newFrame = session.frame !== frame;
+  if (newFrame) {
     if (grid.side > 1) session.take?.camera.clearViewOffset();
     if (!session.take?.poseFrame) {
       session.take = await bounded(stage.buildTrace(args), 'Stage setup');
@@ -94,8 +101,12 @@ window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
   }
   scene.updateMatrixWorld(true);
   camera.updateMatrixWorld(true);
-  if (tile === 0) await bounded(tracer.setScene(scene, camera), 'Scene compilation');
-  else tracer.updateCamera();
+  if (newFrame) {
+    session.bounds.refresh(scene);
+    await bounded(tracer.setScene(scene, camera), 'Scene compilation');
+    session.bounds.remember(scene);
+    session.frame = frame;
+  } else tracer.updateCamera();
   tracer.reset();
   const setupSeconds = (performance.now() - start) / 1000;
   let counts,
@@ -118,6 +129,7 @@ window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
     if (performance.now() - lastLog > 10000) {
       console.info('Tracing ' + counts.min + ' / ' + samples + ' minimum samples per pixel');
       lastLog = performance.now();
+      if (counts.avg > 0 && counts.min < samples) await window.paceTrace?.();
     }
     // Give compilation and asynchronous progress events an opportunity to finish.
     if (!counts.avg) await new Promise((resolve) => setTimeout(resolve, 20));

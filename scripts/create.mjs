@@ -4,14 +4,15 @@ import { fileURLToPath } from 'node:url';
 
 const [, , target, option] = process.argv;
 const portrait = option === '--portrait';
-const performer = option === '--performer';
+const dispatch = option === '--dispatch';
+const performer = dispatch || option === '--performer';
 if (
   !target ||
   target.startsWith('--') ||
   (option !== undefined && !portrait && !performer) ||
   process.argv.length > 4
 )
-  throw Error('Usage: node create.mjs <new-project-folder> [--portrait|--performer]');
+  throw Error('Usage: node create.mjs <new-project-folder> [--portrait|--performer|--dispatch]');
 const root = resolve(target);
 if (existsSync(root)) throw Error('Choose a new folder. Already exists: ' + root);
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -34,4 +35,5 @@ if (portrait || performer)
     force: false,
     filter: (path) => !/[\\/](node_modules|out|models|\.git)$/.test(path),
   });
+if (dispatch) cpSync(resolve(assets, 'performer/dispatch.json'), resolve(root, 'film.json'));
 console.log('Created', root, '\nIn that folder run npm ci, then npm run preview.');

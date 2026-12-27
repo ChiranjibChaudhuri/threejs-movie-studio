@@ -1,3 +1,4 @@
+import { traceCheckpoint, sequenceFilters } from './checkpoint.mjs';
 import { traceGrid } from './grid.mjs';
 import { createServer } from 'node:http';
 import {
@@ -39,6 +40,8 @@ const {
     tiles: { type: 'string' },
     bounces: { type: 'string' },
     sharp: { type: 'boolean' },
+    resume: { type: 'boolean' },
+    temporal: { type: 'boolean' },
     count: { type: 'string' },
     denoise: { type: 'boolean' },
     force: { type: 'boolean' },
@@ -68,10 +71,12 @@ if (
       opts.denoise ||
       opts.tiles !== undefined ||
       opts.bounces !== undefined ||
+      opts.resume ||
+      opts.temporal ||
       opts.sharp))
 )
   throw Error(
-    'Usage: node studio.mjs gpu|check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise] [--tiles 2] [--bounces 3] [--sharp]. GPU selection: --gpu auto|nvidia|default|software',
+    'Usage: node studio.mjs gpu|check|preview|boards|match|render [--width 960] [--shot ID] [--draft] [--force] [--software] or trace --shot ID --frame 0 [--samples 64] [--count 3] [--denoise] [--tiles 2] [--bounces 3] [--sharp] [--resume] [--temporal]. GPU selection: --gpu auto|nvidia|default|software',
   );
 const film = JSON.parse(readFileSync('film.json', 'utf8').replace(/^\uFEFF/, ''));
 if (opts.draft && trace) throw Error('Draft is only for WebGL');
@@ -89,6 +94,7 @@ if (
 const frame = Number(opts.frame ?? 0),
   count = Number(opts.count ?? 1),
   samples = Number(opts.samples ?? 64);
+const filtersForTrace = trace ? sequenceFilters(opts, count) : [];
 const traceModules = 'trace/node_modules/';
 if (trace) {
   if (
@@ -249,13 +255,19 @@ function mix() {
   return file;
 }
 const audio = ['boards', 'match', 'gpu'].includes(action) || trace ? null : mix();
-const roots = { '/vendor/': 'node_modules/three', '/src/': 'src', '/media/': 'media' };
+const roots = {
+  '/rapier/': 'node_modules/@dimforge/rapier3d-compat',
+  '/vendor/': 'node_modules/three',
+  '/src/': 'src',
+  '/media/': 'media',
+};
 if (trace)
   Object.assign(roots, {
     '/bvh/': traceModules + 'three-mesh-bvh',
     '/tracer/': traceModules + 'three-gpu-pathtracer',
   });
 const mime = {
+  '.mjs': 'text/javascript',
   '.js': 'text/javascript',
   '.html': 'text/html',
   '.json': 'application/json',
@@ -430,6 +442,32 @@ async function exportFilm(url) {
         (grid.bounces === 3 ? '' : '-b' + grid.bounces);
       const prefix = 'out/trace-' + shot.id + '-f';
       const reports = [];
+      if (monitor) await page.exposeFunction('paceTrace', () => monitor.beforeFrame());
+      let saved;
+      if (opts.resume) {
+        await page.waitForFunction(() => typeof window.traceAdapter === 'function');
+        const gpu = report(
+          await page.evaluate((args) => window.traceAdapter(args), { shot, samples, grid }),
+        );
+        const source = await hashFiles([
+          'studio.mjs',
+          'film.json',
+          'package-lock.json',
+          'trace/package-lock.json',
+          'trace/index.html',
+          'src',
+          'media',
+        ]);
+        saved = traceCheckpoint(cache + '/trace', {
+          source,
+          gpu,
+          grid,
+          samples,
+          shot: shot.id,
+          width,
+          height,
+        });
+      }
       for (let local = frame; local < frame + count; local++) {
         if (local !== frame) await monitor?.beforeFrame();
         // Custom stages without a pose callback use a fresh context per frame.
@@ -440,6 +478,13 @@ async function exportFilm(url) {
         const tiles = [];
         const tileDir = grid.count > 1 ? mkdtempSync(cache + '/tiles-') : null;
         for (let tile = 0; tile < grid.count; tile++) {
+          const prior = !opts.force && saved?.read(local, tile);
+          if (prior) {
+            writeFileSync((grid.count === 1 ? name : tileDir + '/' + tile) + '.png', prior.png);
+            tiles.push({ ...prior.info, reused: true, elapsedSeconds: 0, setupSeconds: 0 });
+            console.log('Resumed frame', local, 'tile', tile + 1);
+            continue;
+          }
           if (tile) await monitor?.beforeFrame();
           if (grid.count > 1) console.log('Frame', local, 'tile', tile + 1, 'of', grid.count);
           const data = await page.evaluate((args) => window.traceStill(args), {
@@ -459,6 +504,7 @@ async function exportFilm(url) {
           )
             throw Error('Incomplete path tracing proof');
           writeFileSync((grid.count === 1 ? name : tileDir + '/' + tile) + '.png', png);
+          saved?.save(local, tile, png, data);
           tiles.push(data);
         }
         if (grid.count > 1) {
@@ -479,6 +525,8 @@ async function exportFilm(url) {
         }
         const info = {
           ...tiles[0],
+          reusedTiles: tiles.filter((t) => t.reused).length,
+          checkpoint: saved?.key,
           grid,
           minimum: Math.min(...tiles.map((t) => t.minimum)),
           elapsedSeconds: tiles.reduce((a, t) => a + t.elapsedSeconds, 0),
@@ -529,7 +577,8 @@ async function exportFilm(url) {
           (frame + count - 1) +
           suffix +
           (opts.denoise ? '-filtered' : '') +
-          (opts.sharp ? '-sharp' : '');
+          (opts.sharp ? '-sharp' : '') +
+          (opts.temporal ? '-temporal' : '');
         const tmp = sequence + '.partial.mp4';
         ff(
           '-framerate',
@@ -541,11 +590,11 @@ async function exportFilm(url) {
             '%d' +
             suffix +
             (opts.denoise ? '-filtered' : '') +
-            (opts.sharp ? '-sharp' : '') +
+            (opts.sharp && !opts.temporal ? '-sharp' : '') +
             '.png',
           '-frames:v',
           String(count),
-          ...(opts.denoise ? ['-vf', 'hqdn3d=2:2:3:2'] : []),
+          ...filtersForTrace,
           ...encoder,
           '-pix_fmt',
           'yuv420p',
@@ -562,6 +611,8 @@ async function exportFilm(url) {
               fps,
               encoder: encoder[1],
               denoise: !!opts.denoise,
+              temporal: !!opts.temporal,
+              sharp: !!opts.sharp,
               thermal: await monitor?.snapshot(),
               reports,
             },

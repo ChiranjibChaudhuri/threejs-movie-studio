@@ -11,10 +11,38 @@ import { publishBoards } from './boards.mjs';
 import { timeline } from './src/timeline.js';
 import { preflight } from './quality.mjs';
 import { skeletonCheck } from './src/measure.js';
+import { traceCheckpoint, sequenceFilters } from './checkpoint.mjs';
+import { traceBounds } from './src/shared/trace-bounds.js';
 import { traceGrid } from './grid.mjs';
 import { twoBone, positionOf } from './src/shared/kinematics.js';
 import { thermalReading, thermalMonitor } from './thermal.mjs';
 
+test('procedural deformations refit one ray hierarchy per geometry and invalidate topology changes', () => {
+  const scene = new T.Scene(),
+    geo = new T.BoxGeometry(),
+    bounds = traceBounds();
+  scene.add(new T.Mesh(geo), new T.Mesh(geo));
+  let refits = 0;
+  geo.boundsTree = {
+    refit() {
+      refits++;
+    },
+  };
+  bounds.remember(scene);
+  bounds.refresh(scene);
+  assert.equal(refits, 0);
+  geo.attributes.position.setX(0, 4);
+  geo.attributes.position.needsUpdate = true;
+  bounds.refresh(scene);
+  bounds.remember(scene);
+  assert.equal(refits, 1);
+  assert.equal(geo.boundingBox.max.x, 4);
+  bounds.refresh(scene);
+  assert.equal(refits, 1);
+  geo.index.needsUpdate = true;
+  bounds.refresh(scene);
+  assert.equal(geo.boundsTree, null);
+});
 test('only actual driver slowdown paces frames, with one pause per active reading', async () => {
   assert.equal(thermalReading('87, Not Active, Not Active').throttled, false);
   assert.equal(thermalReading('87, N/A, N/A').throttled, null);
@@ -229,6 +257,27 @@ test('two-bone reach handles a rotated parent, overreach and degenerate poles', 
     assert.ok(Math.abs(miss - Math.max(0, Math.abs(x) - 2)) < 1e-5);
     assert.ok(Math.abs(positionOf(c).distanceTo(positionOf(b)) - 1) < 1e-6);
   }
+});
+test('trace restarts ignore corrupt tiles, changed assets and insufficient samples', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'restart-'));
+  const options = { source: 'abc', grid: traceGrid(320, 180, 2), samples: 8, gpu: { vendor: 'nvidia' } };
+  const cache = traceCheckpoint(dir, options);
+  const png = Buffer.alloc(24);
+  png.writeUInt32BE(160, 16);
+  png.writeUInt32BE(90, 20);
+  const data = { minimum: 8, gpu: options.gpu };
+  cache.save(25, 2, png, data);
+  assert.deepEqual(cache.read(25, 2), { info: data, png });
+  assert.equal(cache.read(25, 1), undefined);
+  assert.equal(traceCheckpoint(dir, { ...options, source: 'def' }).read(25, 2), undefined);
+  cache.save(25, 2, png, { ...data, minimum: 7 });
+  assert.equal(cache.read(25, 2), undefined);
+  cache.save(25, 2, png, data);
+  writeFileSync(join(dir, cache.key, '25', '2.png'), Buffer.from('interrupted'));
+  assert.equal(cache.read(25, 2), undefined);
+  assert.throws(() => sequenceFilters({ temporal: true }, 4));
+  const chain = sequenceFilters({ temporal: true, sharp: true }, 6)[1];
+  assert.match(chain, /trim=end_frame=6.*atadenoise.*unsharp/);
 });
 if (existsSync('checks/performer.test.mjs')) await import('./checks/performer.test.mjs');
 if (existsSync('checks/casting.test.mjs')) await import('./checks/casting.test.mjs');

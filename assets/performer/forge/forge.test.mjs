@@ -15,7 +15,7 @@ test('single-view input rejects empty and opaque images', () => {
   assert.throws(() => inputTensor(png), /transparent/);
 });
 
-test('a projected asymmetric cutout has an untextured rear and valid GLB', async () => {
+test('back projection uses a separate UV island and single-view output preserves the rear', async () => {
   const png = new PNG({ width: 116, height: 70 });
   png.data.fill(0);
   for (let i = 10; i < 62; i++)
@@ -36,7 +36,22 @@ test('a projected asymmetric cutout has an untextured rear and valid GLB', async
     indices: [0, 1, 2, 0, 2, 3, 2, 1, 3, 1, 0, 3],
   });
   assert.equal(mesh.positions.length, 4);
-  const bytes = await writeModel(mesh, PNG.sync.write(png), { height: 1, project: true });
+  const front = PNG.sync.write(png);
+  for (let i = 0; i < png.data.length; i += 4) {
+    png.data[i + 2] = png.data[i];
+    png.data[i] = 0;
+  }
+  const dual = await writeModel(mesh, front, { height: 1, project: true, back: PNG.sync.write(png) });
+  assert.deepEqual(await validate(dual), { errors: 0, warnings: 0 });
+  const root = (await new NodeIO().readBinary(dual)).getRoot();
+  const geom = root.listMeshes()[0].listPrimitives()[0];
+  const coords = geom.getAttribute('TEXCOORD_0');
+  const us = Array.from({ length: coords.getCount() }, (_, i) => coords.getElement(i, [])[0]);
+  assert.ok(Math.min(...us) < 0.45 && Math.max(...us) > 0.55);
+  const atlas = PNG.sync.read(Buffer.from(root.listTextures()[0].getImage()));
+  assert.ok(atlas.width > 2 * png.width);
+  assert.ok(atlas.data.some((c, i) => i % 4 === 2 && c > 0 && atlas.data[i - 2] === 0));
+  const bytes = await writeModel(mesh, front, { height: 1, project: true });
   assert.deepEqual(await validate(bytes), { errors: 0, warnings: 0 });
   const doc = await new NodeIO().readBinary(bytes),
     prim = doc.getRoot().listMeshes()[0].listPrimitives()[0];

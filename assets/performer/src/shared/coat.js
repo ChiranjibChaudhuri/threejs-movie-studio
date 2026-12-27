@@ -1,4 +1,6 @@
 import * as T from 'three';
+import { openMuzzle } from './muzzle.js';
+import { eyeRig } from './eyes.js';
 import { ease, seeded } from './motion.js';
 
 // Facial zones are calibrated in the UV space of the fitted front atlas.
@@ -6,33 +8,60 @@ import { ease, seeded } from './motion.js';
 export function expressions(actor) {
   const skin = actor.getObjectByName('Performer'),
     g = skin.geometry;
+  const { jaw, cuts } = openMuzzle(skin);
   const { position: p, uv } = g.attributes;
   if (!uv || !skin.isSkinnedMesh) throw Error('Expected fitted, textured Fern skin');
-  const morphs = ['blink', 'smile', 'ear', 'lookX', 'lookY'].map((name) => {
+  const morphs = ['smile', 'ear', 'alert', 'squint', 'breath'].map((name) => {
     const a = new T.BufferAttribute(new Float32Array(p.count * 3), 3);
     a.name = name;
     return a;
   });
-  const [blink, smile, ear, horizontal, vertical] = morphs;
+  const [smile, ear, alert, squint, breath] = morphs;
+  const head = actor.getObjectByName('Head');
+  const centres = [-0.0556, 0.0661].map((x) => head.worldToLocal(new T.Vector3(x, 1.42, 0.131)));
+  const [sx, sy] = skin.userData.frontUVScale ?? [1, 1];
+  const surface = {
+    map: skin.material.map,
+    // Sample the fur immediately surrounding the eye. Return to the
+    // original photo coordinates toward the outside of the socket.
+    uv: (sign, c, s, q) => [
+      (sx * ((sign > 0 ? 678 : 584) + c * (17.8 + 9.7 * q))) / 1254,
+      (sy * (146.2 - sign * c * 1.92 - s * (13.9 + 10.5 * q))) / 1254,
+    ],
+  };
+  const eyes = eyeRig(head, centres, { surface });
   for (let i = 0; i < p.count; i++) {
-    const x = uv.getX(i) * 1254,
-      y = uv.getY(i) * 1254;
-    const s = x > 627 ? 1 : -1;
+    const x = (uv.getX(i) * 1254) / sx,
+      y = (uv.getY(i) * 1254) / sy;
+    const s = Math.sign(p.getX(i));
     if (p.getY(i) < 1.24) continue;
     const dx = x - (s > 0 ? 678 : 584),
       dy = y - 145;
-    const lid = (1 - ease(Math.abs(dx), 14, 36)) * (1 - ease(Math.abs(dy), 15, 38));
-    const iris = 1 - ease(Math.hypot(dx, dy), 8, 26);
-    blink.setXYZ(i, 0, 0.00122 * dy * lid, -0.002 * lid);
-    horizontal.setX(i, 0.008 * iris);
-    vertical.setY(i, 0.006 * iris);
+    // Hold the painted eyes behind the new globe and lids.
+    if (p.getZ(i) > 0.07) {
+      const radius = Math.hypot(dx / 22, dy / 17);
+      p.setZ(i, p.getZ(i) - 0.013 * (1 - ease(radius, 0.68, 1.17)));
+    }
+    const bridge = 1 - ease(Math.hypot(x - 632, y - 186), 6, 25);
+    breath.setXYZ(i, 0.0015 * bridge * s, 0.001 * bridge, 0.0017 * bridge);
     const cheek = 1 - ease(Math.hypot((x - 632 - 43 * s) * 0.81, y - 211), 6, 42);
     const brow = 1 - ease(Math.hypot(dx, y - 108), 6, 35);
-    smile.setXYZ(i, 0.006 * s * cheek, 0.013 * cheek + 0.006 * brow, 0.004 * cheek);
+    smile.setXYZ(i, 0.007 * s * cheek, 0.014 * cheek + 0.003 * brow, 0.004 * cheek);
+    alert.setXYZ(i, 0.002 * s * brow, brow * (0.015 - (0.004 * dx * s) / 22), 0.003 * brow);
+    squint.setXYZ(i, 0.001 * s * cheek, 0.006 * cheek - 0.005 * brow, 0.004 * cheek);
     const feather = ease(Math.abs(p.getX(i)), 0.054, 0.169) * ease(p.getY(i), 1.47, 1.595);
     ear.setXYZ(i, s * 0.012 * feather, -0.024 * feather, -0.044 * feather);
   }
+  p.needsUpdate = true;
+  g.computeVertexNormals();
   g.morphTargetsRelative = true;
+  // Keep both boundaries of the mouth welded during cheek and brow poses.
+  for (const [top, , ...inner] of cuts)
+    for (const i of inner) {
+      for (const channel of morphs) channel.copyAt(i, channel, top);
+      g.attributes.normal.setXYZ(i, 0, 0, 1);
+    }
+  morphs.push(jaw);
   g.morphAttributes.position = morphs;
   skin.updateMorphTargets();
   skin.frustumCulled = false;
@@ -40,6 +69,7 @@ export function expressions(actor) {
   skin.material.map.anisotropy = 8;
   guardHair(skin);
   return (state) => {
+    eyes(state);
     morphs.forEach(({ name }, i) => {
       skin.morphTargetInfluences[i] = state[name];
     });
@@ -101,7 +131,7 @@ function guardHair(skin) {
         .normalize()
         .multiplyScalar(0.00025 + 0.00029 * random());
       const gain = 0.71 + random() * 0.43;
-      for (const point of [root.clone().add(side), root.clone().sub(side), root.clone().add(v)]) {
+      for (const point of [root.clone().sub(side), root.clone().add(side), root.clone().add(v)]) {
         p.push(...point.toArray());
         n.push(...normalAtRoot.toArray());
         tex.push(
@@ -142,6 +172,85 @@ function guardHair(skin) {
   skin.add(coat);
 }
 
+// Anchor each tapered strand to two neighbouring cross-sections. Both
+// ends follow the tail while the tangent combs from the root to the tip.
+function groomTail(tail, segments, n, random) {
+  const count = 11800,
+    source = tail.geometry.attributes;
+  const geo = new T.BufferGeometry(),
+    roots = [];
+  const points = new T.BufferAttribute(new Float32Array(count * 9), 3),
+    normals = points.clone(),
+    colors = points.clone();
+  for (let i = 0; i < count; i++) {
+    const u = 1 + random() * (segments - 2),
+      v = random() * n,
+      r = Math.floor(u),
+      j = Math.floor(v);
+    const a = r * n + j,
+      b = r * n + ((j + 1) % n);
+    roots.push({
+      a,
+      b,
+      f: v - j,
+      g: u - r,
+      length: 0.015 + 0.026 * random(),
+      lift: 0.0035 + 0.009 * random(),
+      width: 0.00052 + 0.00053 * random(),
+    });
+    const gain = 0.82 + random() * 0.37;
+    for (let k = 0; k < 3; k++) {
+      const shade = gain * (k === 2 ? 1.12 : 0.94);
+      colors.setXYZ(
+        3 * i + k,
+        source.color.getX(a) * shade,
+        source.color.getY(a) * shade,
+        source.color.getZ(a) * shade,
+      );
+    }
+  }
+  geo.setAttribute('position', points);
+  geo.setAttribute('normal', normals);
+  geo.setAttribute('color', colors);
+  const mesh = new T.Mesh(
+    geo,
+    new T.MeshStandardMaterial({ roughness: 0.94, vertexColors: true, side: T.DoubleSide }),
+  );
+  mesh.name = 'Tail groom';
+  mesh.frustumCulled = false;
+  tail.add(mesh);
+  const start = new T.Vector3(),
+    next = new T.Vector3(),
+    tmp = new T.Vector3(),
+    normal = new T.Vector3(),
+    side = new T.Vector3();
+  return () => {
+    for (let i = 0; i < count; i++) {
+      const { a, b, f, g, length, lift, width } = roots[i];
+      start.fromBufferAttribute(source.position, a).lerp(tmp.fromBufferAttribute(source.position, b), f);
+      next
+        .fromBufferAttribute(source.position, a + n)
+        .lerp(tmp.fromBufferAttribute(source.position, b + n), f);
+      normal
+        .fromBufferAttribute(source.normal, a)
+        .lerp(tmp.fromBufferAttribute(source.normal, b), f)
+        .normalize();
+      const along = next.sub(start);
+      start.addScaledVector(along, g).addScaledVector(normal, -0.0007);
+      side.crossVectors(along, normal).normalize().multiplyScalar(width);
+      for (let k = 0; k < 3; k++) {
+        tmp.copy(start);
+        if (k === 2) tmp.addScaledVector(along.normalize(), length).addScaledVector(normal, lift);
+        else tmp.addScaledVector(side, k === 0 ? -1 : 1);
+        points.setXYZ(3 * i + k, tmp.x, tmp.y, tmp.z);
+        normals.setXYZ(3 * i + k, normal.x, normal.y, normal.z);
+      }
+    }
+    points.needsUpdate = normals.needsUpdate = true;
+    geo.computeBoundingSphere();
+  };
+}
+
 // Bend a tapered, ringed brush along its moving centreline. Regenerate
 // absolute coordinates so the ray tracer sees the same geometry as WebGL.
 export function brush(actor) {
@@ -172,6 +281,7 @@ export function brush(actor) {
   mesh.castShadow = mesh.receiveShadow = true;
   mesh.frustumCulled = false;
   actor.getObjectByName('Hips').add(mesh);
+  const groom = groomTail(mesh, segments, n, random);
   return ({ sway, lag }) => {
     const curve = new T.CatmullRomCurve3([
       new T.Vector3(0, 0.035, -0.07),
@@ -201,5 +311,6 @@ export function brush(actor) {
     pos.needsUpdate = true;
     g.computeVertexNormals();
     g.computeBoundingSphere();
+    groom();
   };
 }

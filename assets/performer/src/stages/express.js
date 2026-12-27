@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { freeBell, applyBell, validateDynamics } from '../shared/dynamics.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { cinema } from '../shared/cinema.js';
@@ -17,7 +18,7 @@ function put(parent, geo, material, x = 0, y = 0, z = 0) {
   parent.add(m);
   return m;
 }
-function bell(scene) {
+export function bell(scene) {
   const group = new T.Group();
   scene.add(group);
   const brass = mat(0xe69c44, 0.22, 0.76),
@@ -46,7 +47,7 @@ function bell(scene) {
   return group;
 }
 
-function depot(scene, seed) {
+function depot(scene, seed, extended) {
   const random = seeded(seed);
   const paint = mat(0x143540, 0.47, 0.39),
     frame = mat(0x163337, 0.31, 0.59),
@@ -70,11 +71,15 @@ function depot(scene, seed) {
   const map = new T.CanvasTexture(wood);
   map.colorSpace = T.SRGBColorSpace;
   map.anisotropy = 8;
-  for (let i = -9; i < 16; i++) {
+  if (extended) {
+    map.wrapS = T.RepeatWrapping;
+    map.repeat.x = 3;
+  }
+  for (let i = extended ? -22 : -9; i < 16; i++) {
     const woodMat = mat(new T.Color().setScalar(0.46 + 0.28 * random()), 0.42 + random() * 0.2, 0, {
       map,
     });
-    box(scene, 8, 0.098, 0.246, woodMat, random() - 0.5, -0.049, i * 0.248, 0.004);
+    box(scene, extended ? 24 : 8, 0.098, 0.246, woodMat, random() - 0.5, -0.049, i * 0.248, 0.004);
   }
   const train = new T.Group();
   scene.add(train);
@@ -141,6 +146,21 @@ function depot(scene, seed) {
       }
     }
   }
+  if (extended) {
+    box(scene, 0.16, 4.8, 10, paint, -4.8, 2, -0.4);
+    for (const y of [0.1, 0.49, 0.56, 2.32, 2.41])
+      box(scene, 0.05, 0.037, 10, brass, -4.711, y, -0.4, 0.004);
+    for (let i = -4; i <= 3; i++) {
+      const z = i * 1.21;
+      box(scene, 0.09, 3.7, 0.14, frame, -4.672, 1.85, z, 0.012);
+      box(scene, 0.115, 1.08, 0.25, brass, -4.621, 1.45, z, 0.015);
+      box(scene, 0.12, 0.95, 0.19, lamp, -4.607, 1.45, z, 0.018);
+      for (const y of [1.1, 1.8]) box(scene, 0.16, 0.044, 0.26, frame, -4.602, y, z, 0.009);
+      box(scene, 0.138, 0.985, 0.019, frame, -4.599, 1.45, z);
+      box(scene, 0.04, 1.35, 0.794, frame, -4.699, 1.446, z + 0.605, 0.02);
+      box(scene, 0.046, 1.3, 0.744, paint, -4.693, 1.446, z + 0.605, 0.02);
+    }
+  }
   const post = mat(0x1e3e3b, 0.33, 0.68);
   for (const x of [-2.84, -1.4, 1.46, 2.92]) {
     box(scene, 0.137, 3.6, 0.147, post, x, 1.8, -1.355, 0.017);
@@ -152,7 +172,7 @@ function depot(scene, seed) {
   // An inset enamel clock, raised brass index marks and separate hands.
   const clock = new T.Group();
   scene.add(clock);
-  clock.position.set(-1.084, 1.63, -1.21);
+  clock.position.set(extended ? -2.524 : -1.084, 1.63, -1.21);
   put(clock, new T.CylinderGeometry(0.244, 0.238, 0.084, 64), brass).rotation.x = Math.PI / 2;
   put(clock, new T.CircleGeometry(0.216, 64), ivory, 0, 0, 0.043);
   put(clock, new T.TorusGeometry(0.229, 0.011, 10, 72), brass, 0, 0, 0.045);
@@ -177,10 +197,10 @@ function depot(scene, seed) {
     box(clock, 0.013, l, 0.01, frame, (l * Math.sin(a)) / 2, (l * Math.cos(a)) / 2, 0.056).rotation.z =
       -a;
   put(clock, new T.SphereGeometry(0.019, 16, 8), brass, 0, 0, 0.065);
-  box(scene, 0.22, 0.054, 0.078, brass, -1.318, 1.63, -1.29);
+  box(scene, 0.22, 0.054, 0.078, brass, extended ? -2.758 : -1.318, 1.63, -1.29);
 }
 
-async function setup({ renderer, width, height, seed }, trace) {
+export async function setup({ renderer, width, height, seed, shot, fps }, trace) {
   const Camera = trace
     ? (await import('/tracer/src/objects/PhysicalCamera.js')).PhysicalCamera
     : T.PerspectiveCamera;
@@ -191,6 +211,7 @@ async function setup({ renderer, width, height, seed }, trace) {
     camera.apertureBlades = 8;
   }
   scene.background = new T.Color(0x385574);
+  const extended = shot?.stage === 'dispatch';
   let disposeLight;
   if (!trace) {
     const { RectAreaLightUniformsLib } = await import('three/addons/lights/RectAreaLightUniformsLib.js');
@@ -199,6 +220,8 @@ async function setup({ renderer, width, height, seed }, trace) {
     const key = new T.DirectionalLight(0xffddba, 0.8);
     key.position.set(-2.1, 3.4, 2.96);
     Object.assign(key.shadow.camera, { left: -2, right: 2, top: 2.5, bottom: -1, near: 0.2, far: 9 });
+    if (extended)
+      Object.assign(key.shadow.camera, { left: -2.5, right: 5.5, top: 3.5, bottom: -2.75, far: 13 });
     key.shadow.mapSize.set(2048, 2048);
     key.shadow.normalBias = 0.003;
     key.shadow.bias = -0.00021;
@@ -214,27 +237,37 @@ async function setup({ renderer, width, height, seed }, trace) {
   panel(0xffecd7, trace ? 9.75 : 6.4, 1.47, 1.65, -1.32, 2.26, 1.61);
   panel(0xbadfff, trace ? 3.6 : 2.29, 1.35, 1.63, 1.48, 1.92, 1.11);
   panel(0xff9652, 17.07, 1.18, 0.56, 0.74, 2.08, -0.88);
-  depot(scene, seed);
+  depot(scene, seed, extended);
   const { scene: actor } = await new GLTFLoader().loadAsync('/media/Fern.glb');
   scene.add(actor);
   const signal = bell(scene),
     face = expressions(actor),
     tail = brush(actor),
     act = performanceRig(actor);
+  const physics = validateDynamics(shot?.physics);
+  const free =
+    physics.mode === 'free'
+      ? await freeBell(actor, act, physics, ((shot.offset ?? 0) + shot.frames) / fps)
+      : null;
   function direct({ time }) {
     const state = act(time);
+    if (free) applyBell(free, state, time);
     face(state);
     tail(state);
     signal.position.copy(state.center);
     signal.quaternion.copy(state.spin);
-    const push = ease(time, 0.49, 3.22);
+    const push = free ? 0 : ease(time, 0.49, 3.22);
     camera.position.set(0.52 - 0.94 * push, 1.04 + 0.372 * push, 3.93 - 2.285 * push);
     camera.lookAt(0.329 - 0.251 * push, 0.823 + 0.5 * push, 0.04);
+    if (free) {
+      camera.position.set(0.16, 1.36, 5.5);
+      camera.lookAt(state.center.x * 0.45, 0.76, 0);
+    }
     const eye = actor.getObjectByName('Head').localToWorld(new T.Vector3(0, 0.126, 0.147));
     camera.focusDistance = eye.sub(camera.position).dot(camera.getWorldDirection(new T.Vector3()));
     return { focus: camera.focusDistance };
   }
-  return { scene, camera, direct, disposeLight };
+  return { scene, camera, direct, disposeLight, actor, face, tail, signal };
 }
 export async function buildTrace(options) {
   const { scene, camera, direct } = await setup(options, true);
