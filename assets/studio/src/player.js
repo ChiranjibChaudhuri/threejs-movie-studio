@@ -28,7 +28,7 @@ let stage, stageName, lighting;
 async function draw(absolute) {
   const cut = cuts.find((c) => absolute < c.end);
   const { shot } = cut;
-  const nextLighting = JSON.stringify(shot.lighting);
+  const nextLighting = JSON.stringify([shot.lighting, shot.physics, shot.physics ? shot.id : null]);
   if (stageName !== shot.stage || lighting !== nextLighting) {
     stage?.dispose?.();
     const { build } = await import('./stages/' + shot.stage + '.js');
@@ -39,6 +39,7 @@ async function draw(absolute) {
       seed: film.seed,
       fps: film.fps,
       lighting: shot.lighting,
+      shot,
     });
     lighting = nextLighting;
     stageName = shot.stage;
@@ -59,6 +60,13 @@ if (capture) {
     return renderer.domElement.toDataURL('image/png').split(',')[1];
   };
 } else {
+  if (cuts.some(({ shot }) => ['express', 'dispatch'].includes(shot.stage))) {
+    const link = document.createElement('a');
+    link.href = '/src/rig.html';
+    link.textContent = 'Rig review ↗';
+    link.style.color = '#f7c97b';
+    $('header').append(link);
+  }
   if (cuts.some(({ shot }) => shot.stage === 'portrait')) {
     const link = document.createElement('a');
     link.href = '/src/character.html';

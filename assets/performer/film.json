@@ -11,7 +11,7 @@
       "frames": 84,
       "lens": { "samples": 4, "shutter": 86, "aperture": 0.0025, "focus": 3.7 },
       "beat": "At the night platform Fern fields a fallen signal bell, listens, then looks towards its owner.",
-      "study": { "reference": "Fern.png", "frames": [1, 13, 25, 34, 50, 76] }
+      "study": { "reference": "Fern.png", "frames": [1, 13, 25, 50, 70, 78] }
     }
   ]
 }

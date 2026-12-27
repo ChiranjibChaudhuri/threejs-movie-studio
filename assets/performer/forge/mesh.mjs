@@ -134,8 +134,8 @@ export function rigBiped(p, h) {
     const elbow = add(
       'Elbow' + side,
       shoulder,
-      shoulderX * 0.43 + handX * 0.57,
-      0.697 * 0.45 + handY * 0.55,
+      shoulderX * 0.51 + handX * 0.49,
+      0.697 * 0.54 + handY * 0.46,
       -0.018,
     );
     const wrist = add('Wrist' + side, elbow, handX * 0.93, handY + 0.038, 0.018);
@@ -155,7 +155,11 @@ export function rigBiped(p, h) {
     const w = (i, weight) => {
       if (weight > 0) assign.push([i, weight]);
     };
-    const arm = smooth(a, 0.107, 0.157) * smooth(y, 0.38, 0.446) * (1 - smooth(y, 0.709, 0.762));
+    // Follow the sloping sleeve instead of binding the side of the belt,
+    // coat hem or trousers to a passing forearm.
+    const inset = 0.074 * (1 - smooth(y, 0.485, 0.679));
+    const arm =
+      smooth(a, 0.087 + inset, 0.168 + inset) * (1 - smooth(y, 0.668, 0.801)) * smooth(y, 0.32, 0.423);
     const leg = (1 - arm) * (1 - smooth(y, 0.368, 0.469));
     const trunk = 1 - arm - leg;
     const start = smooth(y, 0.44, 0.555),
@@ -167,15 +171,15 @@ export function rigBiped(p, h) {
     w(chest, trunk * (upper - n));
     w(neck, trunk * (n - face));
     w(head, trunk * face);
-    const elbow = smooth(
-      a,
-      Math.abs(nodes[side.elbow].p[0]) / h - 0.057,
-      Math.abs(nodes[side.elbow].p[0]) / h + 0.059,
-    );
-    const hand = 1 - smooth(y, nodes[side.wrist].p[1] / h - 0.027, nodes[side.wrist].p[1] / h + 0.027);
-    w(side.shoulder, arm * (1 - elbow));
-    w(side.elbow, arm * elbow * (1 - hand));
-    w(side.wrist, arm * elbow * hand);
+    // Measure down the arm, rather than across the screen. This keeps
+    // opposite sides of the same cuff at comparable influences.
+    const along = (joint, tx, ty) =>
+      tx * (a - Math.abs(nodes[joint].p[0]) / h) + ty * (nodes[joint].p[1] / h - y);
+    const elbow = smooth(along(side.elbow, 0.794, 0.608), -0.078, 0.074);
+    const hand = smooth(along(side.wrist, 0.59, 0.807), -0.061, 0.024);
+    w(side.shoulder, arm * (1 - hand) * (1 - elbow));
+    w(side.elbow, arm * (1 - hand) * elbow);
+    w(side.wrist, arm * hand);
     const knee = smooth(y, 0.195, 0.274),
       ankle = smooth(y, 0.067, 0.127);
     w(side.hip, leg * knee);
@@ -266,6 +270,32 @@ function projectCutout(bytes, p, indices, h) {
     },
   };
 }
+// Two independent orthographic views, separated by a white gutter. Rear
+// coordinates come from a 180-degree camera orbit about the vertical axis.
+function joinViews(front, back) {
+  const a = PNG.sync.read(front.png),
+    b = PNG.sync.read(back.png);
+  const gap = 32,
+    w = a.width + gap + b.width,
+    h = Math.max(a.height, b.height);
+  const atlas = new PNG({ width: w, height: h });
+  atlas.data.fill(255);
+  PNG.bitblt(a, atlas, 0, 0, a.width, a.height, 0, 0);
+  PNG.bitblt(b, atlas, 0, 0, b.width, b.height, a.width + gap, 0);
+  for (const [view, image, start] of [
+    [front, a, 0],
+    [back, b, a.width + gap],
+  ]) {
+    for (let i = 0; i < view.uvs.length; i += 2) {
+      view.uvs[i] = (view.uvs[i] * image.width + start) / w;
+      view.uvs[i + 1] *= image.height / h;
+    }
+  }
+  front.white = [(a.width + gap / 2) / w, 0.5];
+  front.png = PNG.sync.write(atlas);
+  return [a.width / w, a.height / h];
+}
+
 // Project fine front detail onto the solid. Preserve the neural color field at the rear.
 // A padded atlas keeps the opposite side free of a second face or costume front.
 function atlas(bytes, p, h, fit) {
@@ -321,28 +351,45 @@ export async function writeModel(mesh, bytes, options) {
     index = f.slice();
   let rgb = colors.map((c) => linear(clamp(c))),
     uv;
-  if (fit || options.project) {
+  let frontUVScale = [1, 1];
+  if (fit || options.project || options.back) {
     const result = fit ? atlas(bytes, p, h, fit) : projectCutout(bytes, p, f, h);
+    let back;
+    if (options.back) {
+      const opposite = p.map(([x, y, z]) => [-x, y, -z]);
+      back = fit ? atlas(options.back, opposite, h, fit) : projectCutout(options.back, opposite, f, h);
+      frontUVScale = joinViews(result, back);
+    }
     rgb = result.rgb;
     uv = result.uvs;
     mat.setBaseColorTexture(
-      doc.createTexture('Front detail').setMimeType('image/png').setImage(result.png),
+      doc
+        .createTexture(back ? 'Front and back' : 'Front detail')
+        .setMimeType('image/png')
+        .setImage(result.png),
     );
     const rear = new Map();
     for (let t = 0; t < f.length; t += 3) {
       const z = (p[f[t]][2] + p[f[t + 1]][2] + p[f[t + 2]][2]) / (3 * h);
-      if (fit ? z >= -0.049 : result.visible(t)) continue;
+      if (fit ? z >= (back ? 0 : -0.049) : result.visible(t)) continue;
+      const useBack = back && (fit || back.visible(t));
       for (let j = t; j < t + 3; j++) {
         const old = f[j];
-        if (!rear.has(old)) {
-          rear.set(old, pos.length / 3);
+        const key = useBack ? old + p.length : old;
+        if (!rear.has(key)) {
+          rear.set(key, pos.length / 3);
           pos.push(...p[old]);
-          uv.push(...(result.white ?? [0.013, 0.013]));
-          rgb.push(...colors.slice(3 * old, 3 * old + 3).map((c) => linear(clamp(c))));
+          if (useBack) {
+            uv.push(back.uvs[2 * old], back.uvs[2 * old + 1]);
+            rgb.push(1, 1, 1);
+          } else {
+            uv.push(...(result.white ?? [0.013, 0.013]));
+            rgb.push(...colors.slice(3 * old, 3 * old + 3).map((c) => linear(clamp(c))));
+          }
           if (skin)
             for (const a of [skin.joints, skin.weights]) a.push(...a.slice(old * 4, old * 4 + 4));
         }
-        index[j] = rear.get(old);
+        index[j] = rear.get(key);
       }
     }
   }
@@ -374,6 +421,7 @@ export async function writeModel(mesh, bytes, options) {
     .setAttribute('NORMAL', vec(normals));
   if (uv) prim.setAttribute('TEXCOORD_0', vec(uv, 2));
   const node = doc.createNode('Performer').setMesh(doc.createMesh('Reconstruction').addPrimitive(prim));
+  node.setExtras({ frontUVScale });
   scene.addChild(node);
   if (skin) {
     const skeleton = doc.createSkin('Generated A-pose');

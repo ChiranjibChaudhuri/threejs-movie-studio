@@ -1,0 +1,204 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Rig review · Fern Express</title>
+    <link rel="icon" href="data:," />
+    <style>
+      * {
+        box-sizing: border-box;
+      }
+      body {
+        margin: 0;
+        color: #f1ede3;
+        background: #101719;
+        font:
+          15px/1.4 system-ui,
+          sans-serif;
+        color-scheme: dark;
+      }
+      main {
+        width: min(1180px, 95%);
+        margin: auto;
+        padding: 18px 0;
+      }
+      header,
+      section,
+      nav,
+      .row {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 9px;
+      }
+      header {
+        justify-content: space-between;
+        margin-bottom: 14px;
+      }
+      h1 {
+        font:
+          33px Georgia,
+          serif;
+        letter-spacing: -1px;
+        margin: 0;
+      }
+      button,
+      select {
+        background: #243236;
+        border: 1px solid #415054;
+        padding: 9px 15px;
+        border-radius: 6px;
+        font: inherit;
+        color: inherit;
+        cursor: pointer;
+      }
+      button[aria-pressed='true'],
+      #play {
+        background: #ffc986;
+        color: #192123;
+        border-color: #ffc986;
+      }
+      a,
+      strong {
+        color: #ffc986;
+      }
+      a {
+        text-decoration: none;
+      }
+      button:hover,
+      select:hover {
+        border-color: #ffc986;
+      }
+      nav {
+        margin-bottom: 12px;
+      }
+      #bones {
+        margin-left: auto;
+      }
+      canvas {
+        display: block;
+        width: 100%;
+        height: clamp(320px, 60vh, 800px);
+        border-radius: 8px;
+        touch-action: none;
+        cursor: grab;
+      }
+      .row {
+        justify-content: space-between;
+        margin: 10px 0;
+        color: #b6c8c9;
+      }
+      input {
+        flex: 1;
+        min-width: 88px;
+        accent-color: #ffca87;
+      }
+      output {
+        font-variant-numeric: tabular-nums;
+      }
+      section {
+        margin-top: 12px;
+      }
+      #markers {
+        padding: 13px 0;
+        border-top: 1px solid #39484a;
+      }
+      #markers button {
+        background: none;
+        border-color: #364449;
+        font-size: 14px;
+      }
+      #markers button:hover {
+        background: #243236;
+      }
+      #error {
+        color: #ffad9a;
+      }
+      small {
+        color: #b2c5c6;
+        font-size: 13px;
+      }
+      @media (max-width: 630px) {
+        button,
+        select {
+          padding: 7px 9px;
+        }
+        #bones {
+          margin-left: 0;
+        }
+        canvas {
+          height: 46vh;
+        }
+        h1 {
+          font-size: 28px;
+        }
+      }
+    </style>
+    <script type="importmap">
+      {
+        "imports": {
+          "@dimforge/rapier3d-compat": "/rapier/rapier.mjs",
+          "three": "/vendor/build/three.module.js",
+          "three/addons/": "/vendor/examples/jsm/"
+        }
+      }
+    </script>
+  </head>
+  <body>
+    <main>
+      <header>
+        <h1>Fern · Rig review</h1>
+        <a href="/">Back to film ↗</a>
+      </header>
+      <nav>
+        <button data-view="Front" aria-pressed="true">Front</button><button data-view="Side">Side</button
+        ><button data-view="Back">Back</button><button data-view="Paw">Paw</button
+        ><button data-view="Face">Face</button><button id="bones" aria-pressed="false">Skeleton</button>
+      </nav>
+      <div id="error" role="alert"></div>
+      <canvas aria-label="3D view of the animated character"></canvas>
+      <div class="row">
+        <span id="state" aria-live="off">Loading model…</span
+        ><small>Drag to orbit · Scroll to zoom · Arrow keys to step</small>
+      </div>
+      <section>
+        <button id="play">Play</button><button id="prev" aria-label="Previous frame">‹</button
+        ><button id="next" aria-label="Next frame">›</button>
+        <input type="range" id="seek" aria-label="Frame" min="0" step="1" value="0" /><output
+          id="clock"
+        ></output
+        ><select aria-label="Speed" id="speed">
+          <option value=".25">¼ speed</option>
+          <option value=".5">½ speed</option>
+          <option value="1" selected>1×</option>
+        </select>
+      </section>
+      <section>
+        <select aria-label="Physics mode" id="mode">
+          <option value="catch">Directed catch</option>
+          <option value="free">Free bounce · Rapier</option>
+        </select>
+        <label
+          >Gravity
+          <select id="gravity">
+            <option value="9.81">9.81 m/s²</option>
+            <option value="3.72">3.72 m/s²</option>
+            <option value="1.62">1.62 m/s²</option>
+          </select></label
+        >
+        <label
+          >Restitution
+          <select id="bounce">
+            <option value=".803">0.803</option>
+            <option value=".35">0.35</option>
+            <option value=".95">0.95</option>
+          </select></label
+        >
+        <small id="events"></small>
+      </section>
+      <section id="markers" aria-label="Shot moments"></section>
+    </main>
+    <script type="module" src="./rig.js"></script>
+  </body>
+</html>
