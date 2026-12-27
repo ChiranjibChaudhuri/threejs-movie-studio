@@ -33,6 +33,15 @@ execFileSync(
   ],
   { stdio: 'inherit' },
 );
+for (const name of ['LICENSE', 'NOTICES.md']) {
+  assert.deepEqual(readFileSync(join(cwd, name)), readFileSync(new URL('../' + name, import.meta.url)));
+}
+if (portrait) {
+  assert.deepEqual(
+    readFileSync(join(cwd, 'reference/Avatar-license.md')),
+    readFileSync(new URL('../assets/portrait/reference/Avatar-license.md', import.meta.url)),
+  );
+}
 const install = ['ci', '--ignore-scripts', '--no-audit', '--no-fund'];
 npm(...install);
 npm('test');

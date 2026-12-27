@@ -15,7 +15,9 @@ npm run check
 npm run preview
 ```
 
-Use a new folder. The creator refuses to overwrite existing work. For an existing generated film, change to its folder directly. The two pinned dependencies are Three.js and playwright-core. If neither a system browser nor a compatible cached Chromium is available, `npx playwright-core install chromium` supplies the capture browser. No CDN or local database is required.
+Use a new folder. The creator refuses to overwrite existing work. For an existing generated film, change to its folder directly. The project pins Three.js, playwright-core and Rapier. If neither a system browser nor a compatible cached Chromium is available, `npx playwright-core install chromium` supplies the capture browser. No CDN or local database is required.
+
+Each starter includes the Studio `LICENSE` and `NOTICES.md`. Keep both with editable source deliveries. For a portrait project keep `reference/Avatar-license.md` with the bundled model. Check rights for any media you add to the film.
 
 Preview serves on an ephemeral loopback port. Use the managed window on NVIDIA systems or open the printed URL on other machines. Play, select a shot, scrub or use CC. Stop with Ctrl+C. Restart the preview after changing the manifest, audio or dimensions. Reload after visual code changes. Preview uses the audio clock and may drop display frames on a slow machine. Frame capture evaluates each index separately. A preview from a remote device needs separate hosting authorization.
 

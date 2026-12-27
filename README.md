@@ -1,0 +1,52 @@
+# Three.js Movie Studio
+
+[![Studio verification](https://github.com/ChiranjibChaudhuri/threejs-movie-studio/actions/workflows/studio.yml/badge.svg?branch=main)](https://github.com/ChiranjibChaudhuri/threejs-movie-studio/actions/workflows/studio.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
+Make animated short films in editable Three.js projects. Direct a performance, scrub the camera move in a browser, then render a frame at a time to MP4. Use the [agent skill](SKILL.md) or run the same tools from a terminal.
+
+## Render your first shot
+
+Install Node.js 22 or later, npm, Chrome or Edge, and FFmpeg with `libx264` and `ffprobe` on your PATH. Run these commands from the folder where you want to work. The generator creates a new project beside the repository.
+
+```sh
+git clone https://github.com/ChiranjibChaudhuri/threejs-movie-studio.git
+node threejs-movie-studio/scripts/create.mjs "First Hike" --alpine
+cd "First Hike"
+npm ci --ignore-scripts
+npm run check
+npm run preview
+```
+
+Press Ctrl+C to stop the preview. In the same project, render a small copy and check the encoded frames.
+
+```sh
+npm run render -- --width 960
+npm run review -- out/film-960x540.mp4 --width 960
+```
+
+For a first edit, change the sun's `elevation` in `film.json` under `shots[0].daylight`. Run `npm run boards -- --width 960` to inspect the new shadows. The original stage, materials and animation stay editable in `src/`.
+
+## Pick a starter
+
+Pass one flag after the new folder name. Each starter includes its own shot list, source files and tests.
+
+| Flag | Example | What to explore |
+| --- | --- | --- |
+| Omit the flag | Pip in the meadow | [Shot timing, captions and sound](references/studio.md) with AI-generated dialogue and ambience |
+| `--portrait` | Rowan | [Facial acting](references/character-studio.md), gaze, expressions and character sheets |
+| `--performer` | Fern | [Full-body rigging](references/performer.md), front and rear views, and a physical catch |
+| `--dispatch` | The sorting machine | [Rapier physics](references/physics.md), contacts and continuity across five shots |
+| `--alpine` | Spring Passage | [Procedural daylight](references/outdoor.md), terrain, wind and a hiker's foot placement |
+
+## Rendering options
+
+WebGL handles previews and standard exports. Run `npm run gpu` to see which adapter the browser uses. [WebGPU path tracing](references/rendering.md) requires compatible hardware and extra dependencies. The optional [Blender Cycles bridge](references/outdoor.md) supports the alpine stage and other scenes built for its material and animation format. It does not convert arbitrary shaders or every starter.
+
+## Use with a coding agent
+
+For Codex, place the repository in `~/.codex/skills/threejs-movie-studio/` with `SKILL.md` at its root. Keep the entire folder together. Start a new session and ask the agent to use `threejs-movie-studio` to make a film in a separate working directory. The terminal workflow above also works without an agent.
+
+## License
+
+The original code and documentation use the [MIT License](LICENSE). See [media and dependency notices](NOTICES.md) for the CC0 avatar, character art and sample audio. New projects include both files.

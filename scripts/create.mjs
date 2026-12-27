@@ -42,4 +42,7 @@ if (portrait || performer || alpine)
     filter: (path) => !/[\\/](node_modules|out|models|\.git)$/.test(path),
   });
 if (dispatch) cpSync(resolve(assets, 'performer/dispatch.json'), resolve(root, 'film.json'));
+for (const name of ['LICENSE', 'NOTICES.md']) {
+  cpSync(resolve(assets, '..', name), resolve(root, name), { errorOnExist: true, force: false });
+}
 console.log('Created', root, '\nIn that folder run npm ci, then npm run preview.');
