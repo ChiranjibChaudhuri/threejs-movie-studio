@@ -2,7 +2,7 @@ import * as T from 'three/webgpu';
 import { WebGPUPathTracer } from 'three-gpu-pathtracer/webgpu';
 import { traceBounds } from './shared/trace-bounds.js';
 import { timing } from './timeline.js';
-import { webgpuIdentity, verifyGpu } from './shared/gpu.js';
+import { webgpuIdentity, verifyGpu, traceLimits } from './shared/gpu.js';
 
 async function bounded(work, operation) {
   let timer;
@@ -28,7 +28,16 @@ async function openSession(shot, samples, grid) {
   if (!stage.buildTrace)
     throw Error('Stage ' + shot.stage + ' must export buildTrace for a WebGPU proof');
   if (!navigator.gpu) throw Error('No WebGPU adapter available. Use regular boards.');
-  const renderer = new T.WebGPURenderer({ powerPreference: policy.powerPreference });
+  const powerPreference = policy.powerPreference;
+  const adapter = await bounded(
+    navigator.gpu.requestAdapter({ powerPreference }),
+    'WebGPU adapter',
+  );
+  if (!adapter) throw Error('WebGPU adapter unavailable');
+  const renderer = new T.WebGPURenderer({
+    powerPreference,
+    requiredLimits: traceLimits(adapter.limits),
+  });
   renderer.setSize(grid.w, grid.h);
   renderer.toneMapping = T.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.08;
@@ -37,9 +46,10 @@ async function openSession(shot, samples, grid) {
   if (!renderer.backend.isWebGPUBackend) throw Error('WebGPU unavailable. Use regular boards.');
   const device = renderer.backend.device;
   const gpu = verifyGpu(webgpuIdentity(device.adapterInfo), policy);
+  gpu.bindingBytes = device.limits.maxStorageBufferBindingSize;
   let fault;
   device.addEventListener('uncapturederror', (event) => {
-    fault = event.error;
+    fault = new Error('WebGPU ' + event.error.message);
   });
   device.lost.then((info) => {
     fault = Error('WebGPU device lost: ' + info.message);
@@ -89,7 +99,8 @@ window.traceStill = async ({ shot, frame, samples, grid, tile }) => {
   }
   const { scene, camera } = session.take;
   if (grid.side > 1) {
-    if (!camera.isPerspectiveCamera) throw Error('Use --tiles 1 for a custom or orthographic camera');
+    if (!camera.isPerspectiveCamera)
+      throw Error('Use --tiles 1 for a custom or orthographic camera');
     camera.setViewOffset(
       width,
       height,

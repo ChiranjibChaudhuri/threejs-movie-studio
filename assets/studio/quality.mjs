@@ -1,3 +1,4 @@
+import { daylight } from './src/shared/daylight.js';
 import { existsSync } from 'node:fs';
 import { Quaternion, MathUtils } from 'three';
 import { validateShot } from './src/shared/direction.js';
@@ -11,6 +12,7 @@ export async function preflight(film, selected, { study = false } = {}) {
     const { shot, start } = cut;
     validateShot(shot);
     try {
+      if (shot.daylight !== undefined) daylight(shot.daylight);
       if (study && shot.study) studySource(shot);
       if (shot.lighting?.hdr && !existsSync(shot.lighting.hdr.slice(1)))
         throw Error('Missing ' + shot.lighting.hdr);

@@ -15,7 +15,13 @@ export function shiftLens(camera, { dx, dy, focus }) {
 // Keep samples linear and transform to the display once after averaging.
 // The stage must set the absolute camera pose and actor state on every evaluation.
 export function cinema(renderer, scene, camera, direct) {
-  let frame, sum, screen, quad, ortho, diffusion;
+  let frame,
+    sum,
+    screen,
+    quad,
+    ortho,
+    diffusion,
+    linearReady = false;
   const uniforms = { picture: { value: null }, weight: { value: 1 } };
   function init() {
     if (
@@ -52,7 +58,14 @@ export function cinema(renderer, scene, camera, direct) {
     screen.add(quad);
   }
   return {
+    async linear() {
+      if (!linearReady)
+        throw Error('Linear capture requires a completed multi-sample cinema exposure.');
+      const { EXRExporter } = await import('three/addons/exporters/EXRExporter.js');
+      return new EXRExporter().parse(renderer, sum);
+    },
     draw(timing) {
+      linearReady = false;
       const lens = lensSettings(timing.shot.lens);
       if (lens.samples === 1 && !lens.skinRadius) {
         direct(timing);
@@ -98,6 +111,7 @@ export function cinema(renderer, scene, camera, direct) {
         renderer.autoClear = true;
         uniforms.picture.value = sum.texture;
         uniforms.weight.value = 1;
+        linearReady = true;
         quad.material = quad.userData.passes[1];
         renderer.render(screen, ortho);
       } finally {

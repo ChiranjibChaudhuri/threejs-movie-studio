@@ -1,3 +1,4 @@
+import { mix } from './mix.mjs';
 import { traceCheckpoint, sequenceFilters } from './checkpoint.mjs';
 import { traceGrid } from './grid.mjs';
 import { createServer } from 'node:http';
@@ -50,10 +51,13 @@ const {
     encoder: { type: 'string' },
     'serve-only': { type: 'boolean' },
     draft: { type: 'boolean' },
+    exr: { type: 'boolean' },
     port: { type: 'string' },
   },
 });
 const trace = action === 'trace';
+if (opts.exr && (action !== 'boards' || opts.draft))
+  throw Error('Use --exr with non-draft boards on a linear stage');
 const policy = selectGpu(opts);
 if (
   opts.encoder !== undefined &&
@@ -114,7 +118,9 @@ if (trace) {
     );
   for (const mod of ['three-gpu-pathtracer', 'three-mesh-bvh'])
     if (!existsSync(traceModules + mod + '/package.json'))
-      throw Error('Install optional path tracing tools with npm --prefix ./trace ci --ignore-scripts');
+      throw Error(
+        'Install optional path tracing tools with npm --prefix ./trace ci --ignore-scripts',
+      );
 }
 if (opts.shot && action === 'preview') throw Error('Use the shot selector in preview.');
 const start = selected[0].start,
@@ -139,7 +145,12 @@ const grid = trace
   : null;
 const capture = action !== 'preview';
 const tag =
-  (opts.shot ? 'shot-' + opts.shot : 'film') + '-' + width + 'x' + height + (opts.draft ? '-draft' : '');
+  (opts.shot ? 'shot-' + opts.shot : 'film') +
+  '-' +
+  width +
+  'x' +
+  height +
+  (opts.draft ? '-draft' : '');
 const cache = 'out/cache';
 mkdirSync(cache, { recursive: true });
 const ff = (...args) =>
@@ -189,7 +200,8 @@ if (action === 'check' || action === 'render') {
     if (!stream) throw Error('No audio in ' + file);
     const gap = (end - start) / fps - Number(stream.duration);
     if (gap < -0.025) console.warn('Cue trims tail of ' + file);
-    if (bed && gap > 0.025) console.warn(file + ' ends ' + gap.toFixed(3) + ' s before its cue ends.');
+    if (bed && gap > 0.025)
+      console.warn(file + ' ends ' + gap.toFixed(3) + ' s before its cue ends.');
   }
 }
 if (action === 'check') {
@@ -201,60 +213,10 @@ if (action === 'check') {
 }
 
 // Build one audio pass for playback or the selected edit. Trim overlap at both ends.
-function mix() {
-  const rows = tracks.filter((t) => t.end > start && t.start < end);
-  if (!rows.length) return null;
-  const args = [],
-    filters = [];
-  rows.forEach((c, i) => {
-    args.push('-i', c.file);
-    const skip = Math.max(0, start - c.start) / fps;
-    const len = (Math.min(end, c.end) - Math.max(start, c.start)) / fps;
-    const delay = Math.round((48000 * Math.max(0, c.start - start)) / fps);
-    filters.push(
-      '[' +
-        i +
-        ':a:0]atrim=start=' +
-        skip +
-        ':duration=' +
-        len +
-        ',asetpts=PTS-STARTPTS,aresample=48000,aformat=channel_layouts=stereo,volume=' +
-        (c.gainDb ?? 0) +
-        'dB,adelay=' +
-        delay +
-        'S:all=1[a' +
-        i +
-        ']',
-    );
-  });
-  filters.push(
-    rows.map((_, i) => '[a' + i + ']').join('') +
-      'amix=inputs=' +
-      rows.length +
-      ':normalize=0,apad,atrim=duration=' +
-      seconds +
-      ',alimiter=limit=0.94:latency=1[mix]',
-  );
-  const file = cache + '/' + action + '-mix-' + tag + '.m4a';
-  ff(
-    ...args,
-    '-filter_complex',
-    filters.join(';'),
-    '-map',
-    '[mix]',
-    '-c:a',
-    'aac',
-    '-b:a',
-    '192k',
-    '-ar',
-    '48000',
-    '-movflags',
-    '+faststart',
-    file,
-  );
-  return file;
-}
-const audio = ['boards', 'match', 'gpu'].includes(action) || trace ? null : mix();
+const audio =
+  ['boards', 'match', 'gpu'].includes(action) || trace
+    ? null
+    : mix({ tracks, start, end, fps, seconds, cache, action, tag, ff });
 const roots = {
   '/rapier/': 'node_modules/@dimforge/rapier3d-compat',
   '/vendor/': 'node_modules/three',
@@ -538,7 +500,15 @@ async function exportFilm(url) {
         writeFileSync(
           name + '.json',
           JSON.stringify(
-            { shot: shot.id, frame: local, width, height, samples, lighting: shot.lighting, ...info },
+            {
+              shot: shot.id,
+              frame: local,
+              width,
+              height,
+              samples,
+              lighting: shot.lighting,
+              ...info,
+            },
             null,
             2,
           ),
@@ -661,7 +631,17 @@ async function exportFilm(url) {
             ['mid', Math.floor((start + end) / 2)],
             ['out', end - 1],
           ]) {
-            writeFileSync(dir + '/' + shot.id + '-' + label + '.png', await grab(index));
+            const base = dir + '/' + shot.id + '-' + label;
+            writeFileSync(base + '.png', await grab(index));
+            if (opts.exr) {
+              const bytes = Buffer.from(
+                await page.evaluate(() => window.captureLinear()),
+                'base64',
+              );
+              if (bytes.length < 12 || bytes.readUInt32LE(0) !== 20000630)
+                throw Error('Invalid OpenEXR output');
+              writeFileSync(base + '.exr', bytes);
+            }
           }
           if (shot.study) {
             for (const frame of shot.study.frames)

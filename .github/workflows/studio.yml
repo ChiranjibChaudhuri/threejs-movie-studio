@@ -13,7 +13,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        starter: [default, portrait, performer, dispatch]
+        starter: [default, portrait, performer, dispatch, alpine]
     steps:
       - uses: actions/checkout@v4
         with:

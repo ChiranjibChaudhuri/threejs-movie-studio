@@ -3,16 +3,19 @@ import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const [, , target, option] = process.argv;
+const alpine = option === '--alpine';
 const portrait = option === '--portrait';
 const dispatch = option === '--dispatch';
 const performer = dispatch || option === '--performer';
 if (
   !target ||
   target.startsWith('--') ||
-  (option !== undefined && !portrait && !performer) ||
+  (option !== undefined && !portrait && !performer && !alpine) ||
   process.argv.length > 4
 )
-  throw Error('Usage: node create.mjs <new-project-folder> [--portrait|--performer|--dispatch]');
+  throw Error(
+    'Usage: node create.mjs <new-project-folder> [--portrait|--performer|--dispatch|--alpine]',
+  );
 const root = resolve(target);
 if (existsSync(root)) throw Error('Choose a new folder. Already exists: ' + root);
 const assets = fileURLToPath(new URL('../assets/', import.meta.url));
@@ -26,10 +29,13 @@ cpSync(template, root, {
   force: false,
   filter: (path) =>
     !/[\\/](node_modules|out|\.git)$/.test(path) &&
-    !((portrait || performer) && /[\\/](audio|film\.json|meadow\.js|valley\.js|pip\.js)$/.test(path)),
+    !(
+      (portrait || performer || alpine) &&
+      /[\\/](audio|film\.json|meadow\.js|valley\.js|pip\.js)$/.test(path)
+    ),
 });
-if (portrait || performer)
-  cpSync(resolve(assets, portrait ? 'portrait' : 'performer'), root, {
+if (portrait || performer || alpine)
+  cpSync(resolve(assets, alpine ? 'alpine' : portrait ? 'portrait' : 'performer'), root, {
     recursive: true,
     errorOnExist: true,
     force: false,

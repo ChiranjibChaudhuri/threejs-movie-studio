@@ -33,6 +33,17 @@ export function webglIdentity(gl) {
             : 'unknown';
   return { api: 'WebGL2', vendor, renderer };
 }
+// Negotiate limits before the device is created. A higher ceiling allocates no buffers.
+export function traceLimits({ maxStorageBufferBindingSize, maxBufferSize }) {
+  const cap = 512 * 1024 * 1024;
+  if (![maxStorageBufferBindingSize, maxBufferSize].every((v) => Number.isSafeInteger(v) && v > 0))
+    return {};
+  const max = Math.min(cap, maxBufferSize);
+  return {
+    maxBufferSize: max,
+    maxStorageBufferBindingSize: Math.min(max, maxStorageBufferBindingSize),
+  };
+}
 export function webgpuIdentity(info) {
   return {
     api: 'WebGPU',

@@ -28,7 +28,12 @@ let stage, stageName, lighting;
 async function draw(absolute) {
   const cut = cuts.find((c) => absolute < c.end);
   const { shot } = cut;
-  const nextLighting = JSON.stringify([shot.lighting, shot.physics, shot.physics ? shot.id : null]);
+  const nextLighting = JSON.stringify([
+    shot.lighting,
+    shot.daylight,
+    shot.physics,
+    shot.physics ? shot.id : null,
+  ]);
   if (stageName !== shot.stage || lighting !== nextLighting) {
     stage?.dispose?.();
     const { build } = await import('./stages/' + shot.stage + '.js');
@@ -54,6 +59,18 @@ if (capture) {
   window.testLighting = (id, settings) => {
     const cut = cuts.find((c) => c.shot.id === id);
     cut.shot.lighting = settings;
+  };
+  // Read the last accumulated frame before display mapping. No second scene evaluation.
+  window.captureLinear = async () => {
+    if (!stage?.linear) throw Error('This stage does not implement linear exposure export.');
+    const bytes = await stage.linear();
+    const blob = new Blob([bytes]);
+    const reader = new FileReader();
+    return new Promise((resolve, reject) => {
+      reader.onload = () => resolve(reader.result.split(',')[1]);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsDataURL(blob);
+    });
   };
   window.captureFrame = async (index) => {
     await draw(index);
@@ -81,7 +98,13 @@ if (capture) {
   const sound = tracks.length ? new Audio('/mix.m4a') : null;
   $('h1').textContent = document.title = film.title;
   $('#info').textContent =
-    width + ' × ' + height + '   /   ' + film.fps + ' FPS · ' + window.studioGpu.vendor.toUpperCase();
+    width +
+    ' × ' +
+    height +
+    '   /   ' +
+    film.fps +
+    ' FPS · ' +
+    window.studioGpu.vendor.toUpperCase();
   cuts.forEach((c) => select.add(new Option(c.shot.id, c.start)));
   seek.max = frames - 1;
   let cursor = 0,

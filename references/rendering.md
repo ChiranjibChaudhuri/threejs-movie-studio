@@ -2,6 +2,8 @@
 
 Choose by the problem the shot exposes. Keep the production timeline, acting data and camera in one place. Test changes at the same time, size, pose and lens. If lighting or materials must differ between renderers, record those differences. A fast proof of a still says little about the cost or stability of a whole sequence.
 
+For a ready-to-run procedural world, linear HDR boards, the optional OptiX renderer and a list of supported surfaces, see [Outdoor cinematography](outdoor.md).
+
 ## Direct a cinematic environment
 
 1. Establish a reference view and brief. Read horizon height, lens compression, silhouettes, perspective, source direction, relative scale, brightest practical, darkest readable surface and near-to-far color shift. Pick a story action and the space it crosses. For a reference sheet choose a specific panel.

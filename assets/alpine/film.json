@@ -1,0 +1,32 @@
+{
+  "title": "Spring Passage",
+  "width": 3840,
+  "height": 2160,
+  "fps": 24,
+  "seed": 11813,
+  "shots": [
+    {
+      "id": "Blossom",
+      "stage": "spine",
+      "frames": 192,
+      "beat": "A trekker follows a flower-lined path through a spring orchard above a glacial lake.",
+      "lens": {
+        "samples": 2,
+        "shutter": 120,
+        "aperture": 0.0019,
+        "focus": 8
+      },
+      "daylight": {
+        "wind": 1,
+        "probes": true,
+        "exposure": 1.35,
+        "sky": 0.64,
+        "power": 6.2,
+        "azimuth": -125,
+        "elevation": 29,
+        "haze": 0.004
+      }
+    }
+  ],
+  "audio": []
+}

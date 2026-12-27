@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url';
 
 const [, , variant, mode] = process.argv;
 if (
-  !['default', 'portrait', 'performer', 'dispatch'].includes(variant) ||
+  !['default', 'portrait', 'performer', 'dispatch', 'alpine'].includes(variant) ||
   (mode !== undefined && mode !== '--gpu')
 )
-  throw Error('Use smoke.mjs default|portrait|performer|dispatch [--gpu]');
+  throw Error('Use smoke.mjs default|portrait|performer|dispatch|alpine [--gpu]');
 const performer = variant === 'performer';
 const dispatch = variant === 'dispatch';
+const alpine = variant === 'alpine';
 const portrait = variant === 'portrait';
 const cwd = join(mkdtempSync(join(tmpdir(), 'studio-ci-')), 'Movie');
 const run = (...args) => execFileSync(process.execPath, args, { cwd, stdio: 'inherit' });
@@ -28,7 +29,7 @@ execFileSync(
   [
     fileURLToPath(new URL('create.mjs', import.meta.url)),
     cwd,
-    ...(portrait || performer || dispatch ? ['--' + variant] : []),
+    ...(alpine || portrait || performer || dispatch ? ['--' + variant] : []),
   ],
   { stdio: 'inherit' },
 );
@@ -56,7 +57,18 @@ if (portrait) {
   save();
   npm('--prefix', 'trace', ...install);
   if (mode === '--gpu')
-    run('studio.mjs', 'trace', ...width, '--frame', '52', '--count', '3', '--samples', '8', '--denoise');
+    run(
+      'studio.mjs',
+      'trace',
+      ...width,
+      '--frame',
+      '52',
+      '--count',
+      '3',
+      '--samples',
+      '8',
+      '--denoise',
+    );
 }
 if (performer) {
   npm('--prefix', 'forge', ...install);
@@ -95,6 +107,12 @@ if (dispatch) {
   delete first.lens;
   save();
 }
+if (alpine) {
+  first.daylight.probes = false;
+  first.offset = 84;
+  delete first.lens;
+  save();
+}
 const flags = mode === '--gpu' ? width : [...width, '--software'];
 if (!process.env.CI || existsSync('/usr/bin/google-chrome')) console.log('Using installed browser');
 else run('node_modules/playwright-core/cli.js', 'install', 'chromium');
@@ -122,7 +140,7 @@ const report = load(
   'out/' + readdirSync(join(cwd, 'out')).find((x) => x.startsWith('review-')) + '/audit.json',
 );
 assert.deepEqual(report.failures, []);
-assert.equal(report.decoded, portrait || performer || dispatch ? 5 : 12);
+assert.equal(report.decoded, portrait || performer || dispatch ? 5 : alpine ? 4 : 12);
 assert.equal(report.sha256, load('out/film-320x180.quality.json').sha256);
 if (mode !== '--gpu') {
   assert.equal(report.rendering.gpu.vendor, 'software');
