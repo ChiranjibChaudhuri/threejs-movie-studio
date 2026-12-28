@@ -25,6 +25,7 @@ export function createSkinMask({ headY = 1.81, frontZ = 0.088, scale = 1 } = {})
 `;
 }
 
+export const bodyMask = 'float brow=0.,lip=0.,cheek=0.,fold=0.;';
 export const rowanMask = `
   vec3 p = vRest;
   float x = abs(p.x);
@@ -64,7 +65,7 @@ export function skinResponse(material, mask = rowanMask) {
   material.onBeforeRender = (renderer) => {
     encodeSkin.value = !!renderer.getRenderTarget()?.texture.userData.skinDepth;
   };
-  material.customProgramCacheKey = () => 'skin-v3:' + mask;
+  material.customProgramCacheKey = () => 'skin-v4:' + mask;
   material.onBeforeCompile = (shader) => {
     shader.uniforms.drive = drive;
     shader.uniforms.encodeSkin = encodeSkin;
@@ -84,6 +85,11 @@ export function skinResponse(material, mask = rowanMask) {
       float raw = dot( geometryNormal, directLight.direction );
       float wrap = saturate((raw+.34)/1.34);
       vec3 scatterLight = mix(irradiance, wrap * directLight.color, vec3(.36,.16,.09));
+      // Approximate back illumination in thin tissue. Extinction coefficients
+      // are inverse millimetres. A grazing ray takes a longer path.
+      float thin = ${mask === bodyMask ? '0.' : 'smoothstep(.061,.078,abs(vRest.x))*(1.-smoothstep(.012,.037,abs(vRest.y-1.817)))*(1.-smoothstep(.076,.108,vRest.z))'};
+      float pathMM = mix(12., 1.7, thin) / max(.28, -raw);
+      scatterLight += .37 * directLight.color * saturate(-raw) * exp(-pathMM*vec3(.46,1.14,1.62));
       reflectedLight.directDiffuse += scatterLight * diffuseBRDF * (1. - F);
     `,
     );

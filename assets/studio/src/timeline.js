@@ -10,11 +10,55 @@ function validateHuman(settings) {
     settings &&
       typeof settings === 'object' &&
       !Array.isArray(settings) &&
-      Object.keys(settings).every((k) => k === 'detail' || k === 'motion' || k === 'capture' || k === 'costume'),
-    'Expected human.detail, human.motion, human.capture or human.costume',
+      Object.keys(settings).every((k) =>
+        ['detail', 'motion', 'capture', 'costume', 'faces', 'skin', 'pair', 'dynamics'].includes(k),
+      ),
+    'Expected human.detail, human.motion, human.capture, human.costume, human.skin, human.faces, human.pair or human.dynamics',
   );
-  if (settings.costume !== undefined) need(['armor','martial'].includes(settings.costume),'Invalid human.costume');
-  if (settings.capture !== undefined) need(settings.capture===false || (typeof settings.capture==='string' && /^media\/[a-z0-9_-]+\.bvh$/i.test(settings.capture)),'Invalid human.capture');
+  const { faces, skin, pair, dynamics } = settings;
+  const bvh = (path) => typeof path === 'string' && /^media\/[a-z0-9_-]+\.bvh$/i.test(path);
+  if (faces !== undefined && faces !== false)
+    need(
+      Array.isArray(faces) &&
+        faces.length >= 1 &&
+        faces.length <= 2 &&
+        faces.every((p) => typeof p === 'string' && /^media\/[a-z0-9_-]+\.json$/i.test(p)),
+      'Invalid human.faces',
+    );
+  if (skin !== undefined) need(typeof skin === 'boolean', 'Invalid human.skin');
+  if (dynamics !== undefined)
+    need([false, 'cloth', 'full'].includes(dynamics), 'Invalid human.dynamics');
+  if (pair !== undefined && pair !== false)
+    need(
+      pair &&
+        Object.keys(pair).every((k) =>
+          ['takes', 'contact', 'frame', 'point', 'normal', 'spacing'].includes(k),
+        ) &&
+        (pair.frame === undefined || uint(pair.frame)) &&
+        (pair.spacing === undefined ||
+          (Number.isFinite(pair.spacing) && pair.spacing >= 0 && pair.spacing <= 1)) &&
+        [pair.point, pair.normal].every(
+          (v) =>
+            v === undefined || (Array.isArray(v) && v.length === 3 && v.every(Number.isFinite)),
+        ) &&
+        (pair.normal === undefined || Math.hypot(...pair.normal) > 1e-6) &&
+        Array.isArray(pair.takes) &&
+        pair.takes.length === 2 &&
+        pair.takes.every(bvh) &&
+        Array.isArray(pair.contact) &&
+        pair.contact.length === 2 &&
+        pair.contact.every((t) => Number.isFinite(t) && t >= 0),
+      'Invalid human.pair',
+    );
+  if (settings.costume !== undefined)
+    need(['armor', 'martial'].includes(settings.costume), 'Invalid human.costume');
+  if (settings.capture !== undefined)
+    need(
+      settings.capture === false ||
+        (typeof settings.capture === 'string' &&
+          /^media\/[a-z0-9_-]+\.bvh$/i.test(settings.capture)),
+      'Invalid human.capture',
+    );
   if (settings.detail !== undefined)
     need(['draft', 'standard', 'high'].includes(settings.detail), 'Invalid human.detail');
   if (settings.motion !== undefined)
@@ -22,7 +66,17 @@ function validateHuman(settings) {
 }
 
 export function timeline(film) {
-  const { fps, width, height, seed, shots, audio = [], captions = [], graphics = [], audioMaster } = film;
+  const {
+    fps,
+    width,
+    height,
+    seed,
+    shots,
+    audio = [],
+    captions = [],
+    graphics = [],
+    audioMaster,
+  } = film;
   need(
     uint(fps) && fps > 0 && fps <= 120 && uint(seed),
     'Use integer fps (1–120) and a nonnegative seed',
@@ -91,12 +145,20 @@ export function timeline(film) {
         Number.isFinite(row.gainDb ?? 0),
       'Invalid audio file or gain',
     );
-    if (row.fadeIn !== undefined) need(Number.isFinite(row.fadeIn) && row.fadeIn >= 0, 'Invalid audio fadeIn');
-    if (row.fadeOut !== undefined) need(Number.isFinite(row.fadeOut) && row.fadeOut >= 0, 'Invalid audio fadeOut');
+    if (row.fadeIn !== undefined)
+      need(Number.isFinite(row.fadeIn) && row.fadeIn >= 0, 'Invalid audio fadeIn');
+    if (row.fadeOut !== undefined)
+      need(Number.isFinite(row.fadeOut) && row.fadeOut >= 0, 'Invalid audio fadeOut');
     if (row.pan !== undefined)
-      need(Number.isFinite(row.pan) && row.pan >= -1 && row.pan <= 1, 'Audio pan must be in [-1, 1]');
+      need(
+        Number.isFinite(row.pan) && row.pan >= -1 && row.pan <= 1,
+        'Audio pan must be in [-1, 1]',
+      );
     if (row.duckDb !== undefined)
-      need(Number.isFinite(row.duckDb) && row.duckDb >= -40 && row.duckDb <= 0, 'Audio duckDb must be in [-40, 0]');
+      need(
+        Number.isFinite(row.duckDb) && row.duckDb >= -40 && row.duckDb <= 0,
+        'Audio duckDb must be in [-40, 0]',
+      );
     if (row.role !== undefined)
       need(['dialogue', 'sfx', 'music', 'ambience'].includes(row.role), 'Invalid audio role');
     return cue(row);
@@ -167,9 +229,12 @@ export function subtitles(subs, fps, start, end) {
   return subs
     .filter((c) => c.end > start && c.start < end)
     .map((c, i) =>
-      [i + 1, stamp(Math.max(start, c.start)) + ' --> ' + stamp(Math.min(end, c.end)), c.text, ''].join(
-        '\n',
-      ),
+      [
+        i + 1,
+        stamp(Math.max(start, c.start)) + ' --> ' + stamp(Math.min(end, c.end)),
+        c.text,
+        '',
+      ].join('\n'),
     )
     .join('\n');
 }

@@ -59,18 +59,24 @@ export function grade(renderer, scene, camera, w, h) {
  }`);
   const quad = new T.Mesh(new T.PlaneGeometry(2, 2), film);
   screen.add(quad);
+  function present(texture, f, flash, output) {
+    shared.beauty.value = texture;
+    shared.f.value = f;
+    shared.punch.value = flash;
+    renderer.setRenderTarget(mini);
+    quad.material = down;
+    renderer.render(screen, cam);
+    renderer.setRenderTarget(output);
+    quad.material = film;
+    renderer.render(screen, cam);
+  }
   return {
+    present,
     draw(f, flash) {
-      shared.f.value = f;
-      shared.punch.value = flash;
+      const output = renderer.getRenderTarget();
       renderer.setRenderTarget(hdr);
       renderer.render(scene, camera);
-      renderer.setRenderTarget(mini);
-      quad.material = down;
-      renderer.render(screen, cam);
-      renderer.setRenderTarget(null);
-      quad.material = film;
-      renderer.render(screen, cam);
+      present(hdr.texture, f, flash, output);
     },
     dispose() {
       quad.geometry.dispose();

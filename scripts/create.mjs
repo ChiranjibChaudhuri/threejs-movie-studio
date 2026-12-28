@@ -50,6 +50,13 @@ if (portrait || performer || alpine || duel)
       filter: (path) => !/[\\/](node_modules|out|models|\.git)$/.test(path),
     },
   );
+if (portrait) {
+  for (const name of ['media/rin.json', 'media/vale.json'])
+    cpSync(resolve(assets, 'duel', name), resolve(root, name), {
+      errorOnExist: true,
+      force: false,
+    });
+}
 if (duel) {
   for (const name of ['media/rowan.glb', 'reference/Avatar-license.md']) {
     const file = resolve(root, name);

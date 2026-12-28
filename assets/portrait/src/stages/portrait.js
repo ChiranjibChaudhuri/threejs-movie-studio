@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { loadFace } from '../shared/scan.js';
 import { rowan } from '../shared/rowan.js';
 import { portraitTrack } from '../shared/sculpt.js';
 import { environment } from '../shared/look.js';
@@ -72,7 +73,10 @@ function windowLights(scene, seed) {
   }
 }
 
-export async function setup({ renderer, width, height, seed, lighting = {}, shape, shot }, trace = false) {
+export async function setup(
+  { renderer, width, height, seed, lighting = {}, shape, shot },
+  trace = false,
+) {
   const {
     matched = false,
     key: keyGain = 1,
@@ -84,7 +88,16 @@ export async function setup({ renderer, width, height, seed, lighting = {}, shap
   } = lighting;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(20, width / height, 0.035, 8);
-  const actor = await rowan(renderer, seed, undefined, shape, shot?.human?.detail);
+  const { faces, detail, skin } = shot?.human ?? {};
+  const actor = await rowan(
+    renderer,
+    seed,
+    undefined,
+    shape,
+    detail,
+    faces ? await loadFace(faces[0]) : null,
+    skin,
+  );
   scene.add(actor.root);
   let disposeLight;
   if (trace || matched) {
@@ -107,7 +120,9 @@ export async function setup({ renderer, width, height, seed, lighting = {}, shap
     disposeLight = await environment(renderer, scene, { intensity: strength, url: hdr, yaw });
   }
   if (!trace) {
-    const { RectAreaLightUniformsLib } = await import('three/addons/lights/RectAreaLightUniformsLib.js');
+    const { RectAreaLightUniformsLib } = await import(
+      'three/addons/lights/RectAreaLightUniformsLib.js'
+    );
     RectAreaLightUniformsLib.init();
   }
   function softbox(color, power, w, h, x, y, z) {
@@ -155,7 +170,10 @@ export async function setup({ renderer, width, height, seed, lighting = {}, shap
 }
 
 export async function buildTrace(options) {
-  const { scene, camera, direct } = await setup({ ...options, lighting: options.shot.lighting }, true);
+  const { scene, camera, direct } = await setup(
+    { ...options, lighting: options.shot.lighting },
+    true,
+  );
   direct(options);
   return { scene, camera, poseFrame: direct };
 }

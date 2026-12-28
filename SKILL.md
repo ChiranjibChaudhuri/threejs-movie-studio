@@ -3,7 +3,7 @@ name: threejs-movie-studio
 description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers prompt-to-screenplay direction, BVH motion capture, natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
 ---
 
-# Three.js Movie Studio 5.2
+# Three.js Movie Studio 5.3
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -36,12 +36,14 @@ Pick the closest starter flag for `scripts/create.mjs` and read only the referen
 | Human close-up, sheet fitting and GLB bust export | `--portrait` | [Faces, references and light](references/performance.md), [Character Studio](references/character-studio.md), [Hardware & preflight](references/studio-2.md) |
 | Full-body animal/cutout rig, catch and 4K trace | `--performer` | [Performer workflow](references/performer.md), [Rendering options](references/rendering.md) |
 | Multi-shot Rapier physics chain and rig review | `--dispatch` | [Physics and motion](references/physics.md), [Performer workflow](references/performer.md) |
-| Human action, close combat and high-poly characters | `--duel` | [Human movement and detail](references/human-motion.md), [Detail review](references/detail-review.md) |
+| Human action, close combat and high-poly characters | `--duel` | [Human movement and detail](references/human-motion.md), [Realistic performance](references/realism.md), [Detail review](references/detail-review.md) |
 | Procedural landscape, daylight and Cycles/OptiX | `--alpine` | [Outdoor cinematography](references/outdoor.md), [Rendering options](references/rendering.md) |
 
 Always apply [Detail review](references/detail-review.md) before delivery, scaled to the deliverable.
 
 ## Direct the performer and look
+
+For realistic human action and portraits, read [Realistic performance](references/realism.md). Fit profiles to a compatible facial rig and preserve blink, lip seal and jaw motion. Use synchronized sources when directing contact, inspect the solved wrists and feet, and evaluate cloth and hair from fixed-rate bakes. Inspect a close-up and a fast turn at delivery resolution with the final lens enabled. Retain asset credits with the output and distinguish captured motion from directed beats.
 
 For a martial-arts duel, start with the unarmored `martial` costume. Keep the heads and lead hands visible. Choose armor only when it fits the brief. For full-body human action, use [Human movement and detail](references/human-motion.md). Start with `"human": { "motion": "natural", "detail": "high" }` in the film or shot for finished human close-ups and action. Use draft geometry for quick movement tests. Apply these controls in the duel, hiker and portrait starters. For imported rigs, wire the clip and plant helpers to the actual skeleton. Set the support foot, weight transfer and recovery first. Inspect floor contact, wrist turns, silhouette and frame-to-frame continuity before spending more polygons on a shot.
 

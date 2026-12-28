@@ -9,7 +9,7 @@ export function anatomicalLimb(
   parent,
   links,
   material,
-  { detail = 'high', upper, lower, profile, flex = 0.14, folds = 0 },
+  { detail = 'high', upper, lower, profile, flex = 0.14, folds = 0, socket },
 ) {
   const curve = motionTrack(profile),
     cols = segments(detail, 36),
@@ -45,8 +45,12 @@ export function anatomicalLimb(
         z = s * width * grain;
       p.push(x, -d, z);
       uv.push(v, 1 - u);
-      joints.push(0, 1, 2, 0);
-      weights.push(d < upper ? 1 - hinge : 0, hinge, d >= upper ? 1 - hinge : 0, 0);
+      const collar =
+        socket && d < upper * 0.25
+          ? (1 - T.MathUtils.smoothstep(d, start, 0.25 * upper)) * (1 - hinge)
+          : 0;
+      joints.push(0, 1, 2, socket ? 3 : 0);
+      weights.push(d < upper ? 1 - hinge - collar : 0, hinge, d >= upper ? 1 - hinge : 0, collar);
       morph.push(x * flex * swell * (1 - 0.45 * c), 0, z * (0.08 * swell + 0.065 * hinge));
       const k = j * (cols + 1) + i;
       if (i && j) indices.push(k - cols - 2, k - cols - 1, k, k - cols - 2, k, k - 1);
@@ -72,7 +76,9 @@ export function anatomicalLimb(
     normal.setXYZ(b, n.x, n.y, n.z);
   }
   const skin = new T.SkinnedMesh(geometry, material);
-  const bones = ['proximal', 'fold', 'distal'].map((name) => {
+  const names = ['proximal', 'fold', 'distal'];
+  if (socket) names.push('clavicle');
+  const bones = names.map((name) => {
     const b = new T.Bone();
     b.name = name;
     skin.add(b);
@@ -96,6 +102,14 @@ export function anatomicalLimb(
     bones[2].quaternion.copy(b.quaternion);
     axisA.set(0, -1, 0).applyQuaternion(a.quaternion);
     axisB.set(0, -1, 0).applyQuaternion(b.quaternion);
+    if (socket) {
+      // Roll the deltoid back into the moving collar instead of rotating the
+      // entire shoulder cap with the humerus on overhead reaches.
+      const inward = socket().sub(a.position).normalize().negate();
+      const turn = new T.Quaternion().setFromUnitVectors(axisA, inward);
+      bones[3].position.copy(a.position);
+      bones[3].quaternion.copy(a.quaternion).premultiply(turn);
+    }
     skin.morphTargetInfluences[0] = T.MathUtils.smoothstep(1 - axisA.dot(axisB), 0.04, 1.45);
   }
   return { mesh: skin, update };

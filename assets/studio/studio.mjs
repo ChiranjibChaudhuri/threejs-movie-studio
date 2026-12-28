@@ -1,3 +1,4 @@
+import { assetCredits } from './credits.mjs';
 import { mix, transitionGraph } from './mix.mjs';
 import { hashFiles, traceCheckpoint, sequenceFilters } from './checkpoint.mjs';
 import { traceGrid } from './grid.mjs';
@@ -97,6 +98,8 @@ if (opts.draft && trace) throw Error('Draft is only for WebGL');
 const { cuts, tracks, subs, graphics } = timeline(film);
 const { fps } = film;
 const selected = opts.shot ? cuts.filter((c) => c.shot.id === opts.shot) : cuts;
+const creditLine = assetCredits(selected);
+const mediaMetadata = creditLine ? ['-metadata', 'comment=' + creditLine] : [];
 if (!selected.length) throw Error('Unknown shot ' + opts.shot);
 if (action === 'match' && (selected.length !== 1 || !selected[0].shot.study?.zones?.length))
   throw Error('Select one shot with reference study.zones for match');
@@ -680,6 +683,7 @@ async function exportFilm(url) {
           'yuv420p',
           '-movflags',
           '+faststart',
+          ...mediaMetadata,
           tmp,
         );
         verify(tmp, count, 'h264');
@@ -888,6 +892,7 @@ async function exportFilm(url) {
         spec.pixFmt,
         '-movflags',
         '+faststart',
+        ...mediaMetadata,
         partial,
       );
     } else {
@@ -905,6 +910,7 @@ async function exportFilm(url) {
         'copy',
         '-movflags',
         '+faststart',
+        ...mediaMetadata,
         partial,
       );
     }

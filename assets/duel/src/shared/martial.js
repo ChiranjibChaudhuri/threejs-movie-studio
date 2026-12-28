@@ -15,6 +15,7 @@ import {
   lerp,
 } from './art.js';
 import { anatomicalLimb } from './anatomy.js';
+import { skinResponse, bodyMask } from './skin.js';
 import { fighterFace } from './fighter-face.js';
 
 function wraps(p, m, s) {
@@ -96,7 +97,7 @@ function tunic(chest, belt, m, dark) {
       [0.297, 0.157, -s * 0.006],
       [0.415, 0.176, s * 0.052],
       [0.516, 0.144, s * 0.116],
-      [0.576, 0.034, s * 0.118],
+      [0.587, 0.034, s * 0.118],
       [0.539, -0.099, s * 0.112],
       [0.366, -0.142, s * 0.047],
       [0.136, -0.122, -s * 0.11],
@@ -110,7 +111,10 @@ function tunic(chest, belt, m, dark) {
       const t = j / k - 0.5;
       const points = rows.map(([y, x, z], i) =>
         V(
-          x - Math.sign(x) * 0.076 * t * t + (s === 1 ? 0.009 : 0) + 0.003 * Math.sin(t * 23),
+          x +
+            Math.sign(x) * (0.009 - 0.056 * t * t) +
+            (s === 1 ? 0.011 : 0) +
+            0.0025 * Math.sin(t * 23),
           y,
           z + 0.135 * t,
         ),
@@ -170,12 +174,23 @@ function tunic(chest, belt, m, dark) {
   fuse(p);
   fuse(belt);
 }
-export function martialOutfit(root, chest, belt, head, arms, legs, dark, model) {
+export function martialOutfit(root, chest, belt, head, arms, legs, dark, model, human) {
   const detail = root.userData.detail;
   const weave = scuff(413, true),
     skinMap = scuff(971);
-  const dye = (c, r = 0.69) =>
-    metal(c, 0.028, r, { side: T.DoubleSide, map: weave, bumpMap: weave, bumpScale: 0.0015 });
+  const dye = (c, r = 0.73) =>
+    new T.MeshPhysicalMaterial({
+      color: c,
+      metalness: 0,
+      roughness: r,
+      side: T.DoubleSide,
+      map: weave,
+      bumpMap: weave,
+      bumpScale: 0.0013,
+      sheen: 0.31,
+      sheenColor: new T.Color(c).lerp(new T.Color(0.55, 0.51, 0.48), 0.27),
+      sheenRoughness: 0.76,
+    });
   const m = {
     skin: metal(dark ? 0x683422 : 0x8d4f37, 0, 0.47, {
       side: T.DoubleSide,
@@ -192,7 +207,8 @@ export function martialOutfit(root, chest, belt, head, arms, legs, dark, model) 
     wrap: dye(dark ? 0x201c26 : 0xe2cea2),
   };
   tunic(chest, belt, m, dark);
-  const act = model ? fighterFace(head, model, dark, m) : null;
+  if (human.skin) skinResponse(m.skin, bodyMask);
+  const act = model ? fighterFace(head, model, dark, m, human) : null;
   const muscles = [];
   for (let i = 0; i < 2; i++) {
     const s = 2 * i - 1,
@@ -201,6 +217,10 @@ export function martialOutfit(root, chest, belt, head, arms, legs, dark, model) 
     muscles.push(
       anatomicalLimb(root, arm, m.skin, {
         detail,
+        socket: () =>
+          V(0.017, 0.505, s * 0.091)
+            .applyQuaternion(chest.quaternion)
+            .add(chest.position),
         upper: 0.327,
         lower: 0.345,
         flex: 0.26,
@@ -300,5 +320,5 @@ export function martialOutfit(root, chest, belt, head, arms, legs, dark, model) 
           material.emissive.setRGB(0.022 * freeze, 0.168 * freeze, 0.22 * freeze);
       }
   }
-  return { update, cloth: m.sash };
+  return { update, look: act?.look, cloth: dark ? m.primary : m.sash };
 }

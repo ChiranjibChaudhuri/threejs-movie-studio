@@ -7,6 +7,7 @@ import { surface, prepareMap } from './look.js';
 import { seeded } from './motion.js';
 import { sweater } from './knit.js';
 import { sculpt, refineHead, facialFolds } from './sculpt.js';
+import { fitFace } from './scan.js';
 import { skinResponse } from './skin.js';
 
 const V = T.Vector3;
@@ -92,8 +93,10 @@ function makeEyes(renderer, head, random) {
         a = Math.atan2(y, x);
       if (r < 0.187) return [14, 10, 9];
       if (r < 0.424) {
-        const grain = 11 * Math.sin(87 * a + 8 * r) + 8 * Math.cos(141 * a - 11 * r) + random() * 17;
-        const t = (1 - T.MathUtils.smoothstep(r, 0.32, 0.42)) * (37 + grain + 18 * Math.sin(a * 39));
+        const grain =
+          11 * Math.sin(87 * a + 8 * r) + 8 * Math.cos(141 * a - 11 * r) + random() * 17;
+        const t =
+          (1 - T.MathUtils.smoothstep(r, 0.32, 0.42)) * (37 + grain + 18 * Math.sin(a * 39));
         const ring = 0.73 - 0.43 * T.MathUtils.smoothstep(r, 0.318, 0.424);
         return [(41 + t) * ring, (26 + 0.64 * t) * ring, (18 + 0.32 * t) * ring];
       }
@@ -305,7 +308,15 @@ function jawHinge(mesh, tongue = false) {
   };
 }
 
-export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standard') {
+export async function rowan(
+  renderer,
+  seed,
+  loaded,
+  shape,
+  detailLevel = 'standard',
+  profile,
+  skin = true,
+) {
   const { scene: root } = loaded ?? (await new GLTFLoader().loadAsync('/media/rowan.glb'));
   const random = seeded(seed),
     head = root.getObjectByName('head'),
@@ -361,7 +372,7 @@ export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standa
     roughness: 0.48,
     specularIntensity: 0.54,
   });
-  const wrinkle = renderer.isWebGLRenderer ? skinResponse(body.material) : () => {};
+  const wrinkle = skin && renderer.isWebGLRenderer ? skinResponse(body.material) : () => {};
   set(hair, 'hair', {
     color: 0x716b65,
     alphaTest: renderer.isWebGLRenderer ? 0.035 : 0.22,
@@ -397,6 +408,7 @@ export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standa
   brow.material.depthWrite = false;
   root.updateMatrixWorld(true);
   sweater(chest, suit, body, (...args) => detail(renderer, ...args), seeded(seed + 7));
+  if (profile) fitFace(body.geometry, profile);
   sculpt(body.geometry, shape);
   if (detailLevel !== 'draft') refineHead(body.geometry);
   if (detailLevel === 'high') refineHead(body.geometry);
@@ -426,7 +438,9 @@ export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standa
     chest.quaternion
       .copy(chestBase)
       .multiply(rotation.setFromEuler(angles.set(breath, yaw * 0.21, tilt * 0.12, 'YXZ')));
-    head.quaternion.copy(headBase).multiply(rotation.setFromEuler(angles.set(pitch, yaw, tilt, 'YXZ')));
+    head.quaternion
+      .copy(headBase)
+      .multiply(rotation.setFromEuler(angles.set(pitch, yaw, tilt, 'YXZ')));
     const [x, y] = sample.gaze;
     const eyes = look(target.set(x * 0.97, 1.824 + y * 0.74, 2.1), sample.weights);
     // Eye aim is in world space. Drive the lids from the resulting head-relative angle.
@@ -439,7 +453,10 @@ export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standa
     const w = sample.weights;
     wrinkle(w);
     const opening =
-      (w.jawOpen ?? 0) + 0.51 * (w.viseme_aa ?? 0) + 0.16 * (w.viseme_O ?? 0) + 0.09 * (w.viseme_E ?? 0);
+      (w.jawOpen ?? 0) +
+      0.51 * (w.viseme_aa ?? 0) +
+      0.16 * (w.viseme_O ?? 0) +
+      0.09 * (w.viseme_E ?? 0);
     for (const move of jaws) move(Math.min(1, opening));
     return { eyes, opening };
   }

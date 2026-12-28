@@ -23,7 +23,7 @@ function shotFade(shot, frame) {
 
 // Keep samples linear and transform to the display once after averaging.
 // The stage must set the absolute camera pose and actor state on every evaluation.
-export function cinema(renderer, scene, camera, direct) {
+export function cinema(renderer, scene, camera, direct, present) {
   let frame,
     sum,
     screen,
@@ -104,7 +104,7 @@ export function cinema(renderer, scene, camera, direct) {
       const grade = gradeSettings(timing.shot.grade);
       const fadeAlpha = shotFade(timing.shot, timing.frame ?? 0);
       const needsPost = grade.active || fadeAlpha < 1;
-      if (lens.samples === 1 && !lens.skinRadius && !needsPost) {
+      if (lens.samples === 1 && !lens.skinRadius && !needsPost && !present) {
         direct(timing);
         renderer.render(scene, camera);
         return;
@@ -128,9 +128,12 @@ export function cinema(renderer, scene, camera, direct) {
         renderer.clear();
         renderer.setClearColor(color, alpha);
         quad.material = quad.userData.passes[0];
+        let flash = 0;
         for (const step of exposureSamples(timing, lens)) {
           camera.projectionMatrix.copy(buffer);
-          const focus = direct(step)?.focus;
+          const state = direct(step);
+          const focus = state?.focus;
+          flash += (state?.flash ?? 0) / lens.samples;
           if (Number.isFinite(focus) && focus > 0) step.focus = focus;
           const base = camera.position.clone();
           buffer.copy(camera.projectionMatrix);
@@ -149,7 +152,11 @@ export function cinema(renderer, scene, camera, direct) {
           renderer.render(screen, ortho);
         }
         linearReady = true;
-        if (needsPost) {
+        if (present && !needsPost) {
+          renderer.autoClear = true;
+          renderer.setRenderTarget(previous);
+          present(sum.texture, timing, flash, previous);
+        } else if (needsPost) {
           post.apply(
             renderer,
             screen,

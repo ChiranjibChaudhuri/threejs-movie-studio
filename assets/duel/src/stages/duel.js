@@ -31,19 +31,27 @@ import { sideStep } from '../shared/performance-ice.js';
 import { court } from '../shared/court.js';
 import { release } from '../shared/motion.js';
 import { effects } from '../shared/ice.js';
+import { parry } from '../shared/parry.js';
+import { loadFace } from '../shared/scan.js';
+import { cinema } from '../shared/cinema.js';
 import { grade } from '../shared/finish.js';
 export async function build({ renderer, width, height, shot }) {
   const human = shot?.human ?? {};
-  const [model, capture] = await Promise.all([
+  const pair = human.motion !== 'authored' && human.pair;
+  const [model, capture, clips, profiles] = await Promise.all([
     human.costume === 'martial' ? new GLTFLoader().loadAsync('/media/rowan.glb') : null,
     human.capture && human.motion !== 'authored' ? loadCapture('/' + human.capture) : null,
+    pair ? Promise.all(pair.takes.map((path) => loadCapture('/' + path))) : null,
+    human.faces && human.costume === 'martial' ? Promise.all(human.faces.map(loadFace)) : [],
   ]);
-  const perform = boxingPerformance(capture, human.motion);
+  const perform = parry(boxingPerformance(capture, human.motion), clips, pair);
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(34, width / height, 0.035, 142);
   const set = court(scene, renderer);
-  const dawn = sentinel(scene, false, human, model?.scene),
-    night = sentinel(scene, true, human, model?.scene);
+  const dawn = sentinel(scene, false, { ...human, profile: profiles[0] }, model?.scene),
+    night = sentinel(scene, true, { ...human, profile: profiles[1] }, model?.scene);
+  dawn.bakeMotion(perform, sideStep);
+  night.bakeMotion(perform, sideStep);
   const fx = effects(scene, night, human.motion, human.costume === 'martial');
   const finish = grade(renderer, scene, camera, width, height);
   function block(f) {
@@ -54,10 +62,12 @@ export async function build({ renderer, width, height, shot }) {
     const side = sideStep(f);
     night.root.position.z = side;
     for (let p of [b.head, b.hip, b.center, b.heart, ...b.hands, ...b.feet]) p.z += side;
+    if (!R) dawn.look?.(b.head, f);
+    if (k < 317) night.look?.(a.head, k);
     night.root.visible = !R;
     return { a, b };
   }
-  function draw({ shot, frame, time }) {
+  function direct({ shot, time }) {
     const f = time * 24;
     let { a, b } = block(f);
     set.update(f);
@@ -169,23 +179,37 @@ export async function build({ renderer, width, height, shot }) {
       if (f > i && f < i + 10)
         shake +=
           p * 0.5 * ramp(i, i + 1, f) * Math.exp((i + 1 - f) * 0.45) * (1 - ramp(i + 6, i + 10, f));
-    look.x += shake * Math.sin(7.27 * f);
+    // Equivalent at whole frames, but keep the camera below Nyquist during
+    // subframe evaluation to avoid repeated oscillations within one shutter.
+    look.x += shake * Math.sin((7.27 - TAU) * f);
     look.y += shake * Math.cos(2.524 * f) + 0.006 * Math.cos(f * 0.132);
     camera.position.copy(C);
     camera.fov = lens;
     camera.lookAt(look);
-    camera.rotateZ(tilt + shake * Math.cos(5.1 * f) * 0.45);
+    camera.rotateZ(tilt + shake * Math.cos((5.1 - TAU) * f) * 0.45);
     camera.updateProjectionMatrix();
     let flash = fx.update(f, a, b, camera);
-    finish.draw(f, flash);
+    // Track the aim point or honor an explicit focus distance in metres.
+    return { flash, focus: shot.lens?.focus ?? camera.position.distanceTo(look) };
+  }
+  const lensPass = cinema(renderer, scene, camera, direct, (texture, timing, flash, out) =>
+    finish.present(texture, timing.time * 24, flash, out),
+  );
+  function draw(timing) {
+    if (timing.shot.lens || timing.shot.grade || timing.shot.fadeIn || timing.shot.fadeOut)
+      return lensPass.draw(timing);
+    finish.draw(timing.time * 24, direct(timing).flash);
   }
   return {
+    linear: lensPass.linear,
     scene,
     camera,
     draw,
     block,
     dispose() {
       capture?.dispose();
+      clips?.forEach((c) => c.dispose());
+      lensPass.dispose();
       finish.dispose();
       set.dispose();
       release(scene);

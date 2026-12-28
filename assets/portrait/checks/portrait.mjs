@@ -7,7 +7,7 @@ import { bodyTrack } from '../src/shared/direction.js';
 import { skeletonCheck } from '../src/measure.js';
 
 // The GLB uses embedded textures. For a geometry check, skip image decoding only.
-async function load(seed, detail) {
+async function load(seed, detail, face) {
   const bytes = readFileSync('media/rowan.glb');
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'SKIP_IMAGE_DECODE', loadTexture: async () => new T.Texture() }));
@@ -15,14 +15,16 @@ async function load(seed, detail) {
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
   );
-  const rig = await rowan({}, seed, model, undefined, detail);
+  const profile = face ? JSON.parse(readFileSync(face, 'utf8')) : null;
+  const rig = await rowan({}, seed, model, undefined, detail, profile);
   return { ...rig, checkBones: skeletonCheck(T, rig.root) };
 }
 const actors = new Map();
 export async function inspect({ shot, start }, film) {
   const detail = shot.human?.detail ?? 'standard';
-  const key = film.seed + '/' + detail;
-  if (!actors.has(key)) actors.set(key, await load(film.seed, detail));
+  const face = shot.human?.faces?.[0];
+  const key = JSON.stringify([film.seed, detail, face]);
+  if (!actors.has(key)) actors.set(key, await load(film.seed, detail, face));
   const actor = actors.get(key);
   const sample = portraitTrack(shot.performance),
     body = bodyTrack(shot.body, shot.breathing, shot.human?.motion);
@@ -55,7 +57,8 @@ export async function inspect({ shot, start }, film) {
     max('maxBoneStretch', anatomy.maximum, f);
     actor.head.getWorldQuaternion(direction);
     if (!direction.toArray().every(Number.isFinite)) throw Error('Invalid head pose at ' + f);
-    if (previous) max('peakHeadSpeed', T.MathUtils.radToDeg(direction.angleTo(previous)) * film.fps, f);
+    if (previous)
+      max('peakHeadSpeed', T.MathUtils.radToDeg(direction.angleTo(previous)) * film.fps, f);
     previous = direction.clone();
     const state = { rotation: direction.toArray(), jaw: opening, gaze: p.gaze };
     if (!first) first = state;

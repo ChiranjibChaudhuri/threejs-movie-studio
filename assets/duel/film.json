@@ -10,105 +10,195 @@
       "id": "Vow",
       "beat": "The tide fighter raises his guard.",
       "frames": 25,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 136,
+        "aperture": 0.004,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 25,
       "id": "Terrace",
       "beat": "A figure in red draws low and springs.",
       "frames": 25,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 4,
+        "shutter": 94,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 50,
       "id": "Parry",
       "beat": "He catches a jab and returns a short body blow.",
       "frames": 41,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 91,
       "id": "Hook",
       "beat": "The challenger knocks his guard aside.",
       "frames": 22,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 113,
       "id": "Counter",
       "beat": "A high kick sends the challenger skidding across the ring.",
       "frames": 45,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 158,
       "id": "Smoke",
       "beat": "He gathers a mantle of smoke.",
       "frames": 29,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 136,
+        "aperture": 0.004,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 187,
       "id": "Vault",
       "beat": "He folds low beneath his flying kick.",
       "frames": 30,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 217,
       "id": "Rise",
       "beat": "An uppercut catches the challenger on his return.",
       "frames": 34,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 251,
       "id": "Rime",
       "beat": "Frost gathers between his palms.",
       "frames": 33,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 136,
+        "aperture": 0.004,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 284,
       "id": "Torrent",
       "beat": "A torrent of ice locks him in place.",
       "frames": 26,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 4,
+        "shutter": 94,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 310,
       "id": "Prison",
       "beat": "The challenger freezes solid.",
       "frames": 23,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 136,
+        "aperture": 0.004,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 333,
       "id": "Approach",
       "beat": "He closes the gap.",
       "frames": 19,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 4,
+        "shutter": 94,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 352,
       "id": "Fracture",
       "beat": "One final strike breaks his frozen body into shards.",
       "frames": 32,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 54,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     },
     {
       "offset": 384,
       "id": "Sash",
       "beat": "A crimson head tie falls among the fragments.",
       "frames": 19,
-      "stage": "duel"
+      "stage": "duel",
+      "lens": {
+        "samples": 6,
+        "shutter": 136,
+        "aperture": 0.004,
+        "skinRadius": 0.0034
+      }
     },
     {
       "id": "Victor",
       "beat": "Only the frost wielder remains.",
       "offset": 403,
       "stage": "duel",
-      "frames": 29
+      "frames": 29,
+      "lens": {
+        "samples": 4,
+        "shutter": 94,
+        "aperture": 0.002,
+        "skinRadius": 0.0034
+      }
     }
   ],
   "audio": [],
@@ -116,6 +206,34 @@
     "detail": "high",
     "motion": "natural",
     "costume": "martial",
-    "capture": "media/boxing.bvh"
+    "capture": "media/boxing.bvh",
+    "faces": [
+      "media/rin.json",
+      "media/vale.json"
+    ],
+    "skin": true,
+    "pair": {
+      "takes": [
+        "media/parry-20.bvh",
+        "media/parry-21.bvh"
+      ],
+      "contact": [
+        0.4,
+        0.4
+      ],
+      "frame": 58,
+      "point": [
+        -0.655,
+        1.5,
+        0.058
+      ],
+      "normal": [
+        0.72,
+        -0.36,
+        -0.59
+      ],
+      "spacing": 0.116
+    },
+    "dynamics": "full"
   }
 }

@@ -74,6 +74,7 @@ const width = ['--width', '320'];
 if (mode === '--gpu') run('studio.mjs', 'gpu');
 if (portrait) {
   assert.equal(load('out/check-film-1920x1080.json').shots.Doorway.limitedFrames, 0);
+  first.human = { ...first.human, faces: ['media/rin.json'] };
   const mood = first.performance.beats[0].mood;
   first.performance.beats[0].mood = 'concerned';
   save();
@@ -137,7 +138,9 @@ if (dispatch) {
 }
 if (duel) {
   config.shots = [first];
-  first.offset = 124;
+  assert.equal(load('out/check-film-1920x1080.json').shots.Parry.wristGapMm, 116);
+  first.offset = 57;
+  first.lens = { ...first.lens, samples: 2 };
   first.frames = 4;
   save();
 }
@@ -169,6 +172,15 @@ run('studio.mjs', 'boards', ...flags);
 assert.ok(!readdirSync(join(cwd, folder)).some((f) => /study|zones|-f\d+\.png/.test(f)));
 run('studio.mjs', 'render', ...flags);
 const mp4 = 'out/film-320x180.mp4';
+if (duel || portrait) {
+  const tags = execFileSync(
+    'ffprobe',
+    ['-v', 'error', '-show_entries', 'format_tags=comment', '-of', 'json', mp4],
+    { cwd, encoding: 'utf8' },
+  );
+  assert.match(tags, /Digital Reality Lab/);
+  if (duel) assert.match(tags, /mocap.cs.cmu.edu/);
+}
 run('review.mjs', mp4, ...width);
 const report = load(
   'out/' + readdirSync(join(cwd, 'out')).find((x) => x.startsWith('review-')) + '/audit.json',

@@ -36,7 +36,9 @@ export function diffusionPass(width, height, vertexShader) {
           float edge=1.-smoothstep(radius*.45,radius*1.8,abs(q.a-center.a));
           if(q.a>=0.||edge<=0.)continue;
           // Relative diffusion widths in red, green and blue.
-          vec3 kernel=exp(-u*u*vec3(3.2,11.,24.))*edge;
+          // Narrow epidermal lobe plus a broader dermal tail. Preserve
+          // energy in each channel by normalizing surviving taps at edges.
+          vec3 kernel=(.63*exp(-u*u*vec3(9.,23.,42.))+.37*exp(-u*u*vec3(1.65,6.,13.)))*edge;
           value+=q.rgb*kernel;
           norm+=kernel;
         }

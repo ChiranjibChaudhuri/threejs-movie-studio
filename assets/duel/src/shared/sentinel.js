@@ -604,6 +604,7 @@ function boot(p, m) {
   fuse(p);
 }
 
+import { drapery } from './drapery.js';
 // Mirroring happens at the figure's root. Solve limbs in the unmirrored space.
 function solve(a, b, e, start, target, pole, l1, l2, plane) {
   const axis = target.clone().sub(start).normalize();
@@ -698,7 +699,9 @@ export function sentinel(scene, dark, human = {}, model = null) {
     arms.push(q);
     legs.push(l);
   }
-  const outfit = martial ? martialOutfit(root, chest, belt, head, arms, legs, dark, model) : null;
+  const outfit = martial
+    ? martialOutfit(root, chest, belt, head, arms, legs, dark, model, human)
+    : null;
   const cloth = [],
     cols = segments(root.userData.detail, 8),
     rows = segments(root.userData.detail, 20);
@@ -712,7 +715,8 @@ export function sentinel(scene, dark, human = {}, model = null) {
   const ice = new T.Color(0x61dfff);
   const wx = (p) => V(p.x * sign, p.y, p.z);
   const safe = (q, pt) => pt.clone().applyQuaternion(q.quaternion).add(q.position);
-  const pose = (data, f, freeze = 0) => {
+  let simulate;
+  const pose = (data, f, freeze = 0, bake = false) => {
     const { body, far, near, toe, heel } = data;
     const [x, y, lean, yaw, pitch] = body;
     const { weight } = data,
@@ -763,6 +767,7 @@ export function sentinel(scene, dark, human = {}, model = null) {
       const extension = weight ? ramp(0.32, 0.63, w[0]) : 0;
       const sh = safe(chest, V(0.052 * extension, 0.497 + 0.022 * extension, 0.229 * s));
       const goal = center.clone().add(V(w[0], w[1] + air, w[2] ?? 0.224 * s));
+      if (i === 1 && data.wrist) goal.lerp(data.wrist.hand, data.wrist.mix);
       const hand = solve(
         ...arms[i],
         sh,
@@ -788,37 +793,61 @@ export function sentinel(scene, dark, human = {}, model = null) {
       feet.push(wx(foot));
       contacts.push({ planted, clearance: foot.y - height, error: foot.distanceTo(ankle) });
     }
-    outfit?.update(f, freeze);
-    for (let j = 0; j < cloth.length; j++) {
-      const a = cloth[j].attributes.position;
-      for (let i = 0; i < a.count; i++) {
-        let t = Math.floor(i / (cols + 1)) / rows,
-          u = (i % (cols + 1)) / cols - 0.5,
-          v = j % 2 === 0 ? 1 : -1;
-        let tab = j >= 2,
-          z = v * (tab ? 0.078 : 0.144),
-          L = (tab ? 0.394 : dark ? 0.983 : 0.85) * (1 + 0.065 * Math.cos(u * 6 + j * 0.55));
-        if (martial) L = (tab ? 0.284 : 0.423) * (1 + 0.07 * Math.sin(j * 2 + u));
-        let q = safe(
-          tab || martial ? belt : chest,
-          V(tab ? 0.145 : -0.116, tab || martial ? 0.082 : 0.57, z),
-        );
-        if (weight) q.x += weight.trail * t * t * (tab ? 0.35 : 1);
-        const wave = Math.sin(f * 0.18 - 6 * t + j * 0.7 + u) * 0.058;
-        let X =
-          q.x +
-          (tab ? 0.022 + wave * 0.38 : -t * (0.471 + 0.17 * Math.sin(t * 2 + f * 0.13)) + wave) * t;
-        let Y = q.y - L * t + (tab ? 0 : 0.16 * t * t + wave * 1.15 * t);
-        let Z =
-          q.z +
-          u * (martial ? 0.091 : tab ? 0.145 : 0.289) * (1 + 0.5 * t) +
-          (tab ? 0.05 : 0.095) * t * v +
-          Math.sin(t * 9 + u * 13 - j * 0.7 + f * 0.12) * 0.021;
-        a.setXYZ(i, X, Math.max(0.02, Y), Z);
-      }
-      a.needsUpdate = true;
-      cloth[j].computeVertexNormals();
+    if (bake) {
+      const driver = (bone, spheres) => ({
+        position: bone.position.clone(),
+        quaternion: bone.quaternion.clone(),
+        spheres,
+      });
+      const sphere = (center, radius) => ({ center: center.clone(), radius });
+      const thighs = legs.flatMap(([hip, knee]) =>
+        [0.22, 0.52, 0.81].map((t) =>
+          sphere(hip.position.clone().lerp(knee.position, t), 0.12 - 0.024 * t),
+        ),
+      );
+      return {
+        belt: driver(belt, [sphere(H, 0.145), ...thighs]),
+        head: driver(head, [
+          sphere(head.position, 0.11),
+          sphere(center, 0.163),
+          ...arms.map((a) => sphere(a[0].position, 0.117)),
+        ]),
+      };
     }
+    outfit?.update(f, freeze);
+    if (simulate) simulate(f);
+    else
+      for (let j = 0; j < cloth.length; j++) {
+        const a = cloth[j].attributes.position;
+        for (let i = 0; i < a.count; i++) {
+          let t = Math.floor(i / (cols + 1)) / rows,
+            u = (i % (cols + 1)) / cols - 0.5,
+            v = j % 2 === 0 ? 1 : -1;
+          let tab = j >= 2,
+            z = v * (tab ? 0.078 : 0.144),
+            L = (tab ? 0.394 : dark ? 0.983 : 0.85) * (1 + 0.065 * Math.cos(u * 6 + j * 0.55));
+          if (martial) L = (tab ? 0.284 : 0.423) * (1 + 0.07 * Math.sin(j * 2 + u));
+          let q = safe(
+            tab || martial ? belt : chest,
+            V(tab ? 0.145 : -0.116, tab || martial ? 0.082 : 0.57, z),
+          );
+          if (weight) q.x += weight.trail * t * t * (tab ? 0.35 : 1);
+          const wave = Math.sin(f * 0.18 - 6 * t + j * 0.7 + u) * 0.058;
+          let X =
+            q.x +
+            (tab ? 0.022 + wave * 0.38 : -t * (0.471 + 0.17 * Math.sin(t * 2 + f * 0.13)) + wave) *
+              t;
+          let Y = q.y - L * t + (tab ? 0 : 0.16 * t * t + wave * 1.15 * t);
+          let Z =
+            q.z +
+            u * (martial ? 0.091 : tab ? 0.145 : 0.289) * (1 + 0.5 * t) +
+            (tab ? 0.05 : 0.095) * t * v +
+            Math.sin(t * 9 + u * 13 - j * 0.7 + f * 0.12) * 0.021;
+          a.setXYZ(i, X, Math.max(0.02, Y), Z);
+        }
+        a.needsUpdate = true;
+        cloth[j].computeVertexNormals();
+      }
     if (dark && !martial)
       for (const [p, c, w, r] of saved) {
         p.color.copy(c).lerp(ice, freeze * 0.87);
@@ -838,5 +867,18 @@ export function sentinel(scene, dark, human = {}, model = null) {
       heart: wx(safe(chest, V(0.17, 0.43, 0))),
     };
   };
-  return { root, pose };
+  function bakeMotion(perform, sideStep) {
+    if (!martial || !human.dynamics) return;
+    const frames = [];
+    // 72 Hz across the whole edit. Absolute samples are identical on either side
+    // of a cut, even when jobs render the shots on independent workers.
+    for (let i = 0; i <= (dark ? 317 : 432) * 3; i++) {
+      const f = i / 3;
+      const data = pose(perform(f, dark), f, dark ? ramp(295, 312, f) : 0, true);
+      data.belt.offsetZ = data.head.offsetZ = dark ? sideStep(f) : 0;
+      frames.push(data);
+    }
+    simulate = drapery(root, cloth, outfit, dark, human.dynamics === 'full', frames);
+  }
+  return { root, pose, bakeMotion, look: outfit?.look };
 }

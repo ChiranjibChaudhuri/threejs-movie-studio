@@ -53,7 +53,7 @@ The first command prepares `out/scripter-prompt.md` for a writing agent, includi
 
 The checker validates against the film, writes a readable `out/screenplay.md` and writes a proposed `out/scripted-film.json` with the new title and beats. Your original project remains intact. Stage code still directs the cameras, animation and effects. The scene and sound notes guide those edits. After a full render, use `npm run review -- out/film-1920x1080.mp4 --notes out/script-cues.json` with your output name to see each planned event beside the surrounding frames.
 
-### Human action in 5.2
+### Human action in 5.3
 
 ```sh
 node threejs-movie-studio/scripts/create.mjs "Fight study" --duel
@@ -63,7 +63,9 @@ npm run check
 npm run preview
 ```
 
-The duel features two original martial artists, an eight-second boxing capture blended into the 18-second choreography, and a timed example screenplay. The [asset notices](NOTICES.md) identify the performance and character sources.
+The 18-second duel uses two distinct facial contours fitted from 3D scans, expression-driven shading, opponent tracking, a moving shoulder rig, and simulated belts, head ties and hair guides. A synchronized two-person hand contact drives the parry. The remaining action blends solo boxing capture with directed choreography. The WebGL2 camera integrates motion blur and depth of field before the duel's final grade.
+
+The [realism guide](references/realism.md) explains scan import, paired takes, skin diffusion and the fixed-rate cloth solver. Run `node studio.mjs render --shot Parry --width 1280` for a sample. Use `--draft` for a faster pass. The [asset notices](NOTICES.md) identify the performance and character sources.
 
 The duel, hiker and portrait starters enable `"human": { "motion": "natural", "detail": "high" }` in `film.json`. Override either property on a single shot. Use `draft` for faster geometry previews. The [motion guide](references/human-motion.md) covers imported clips, retiming, contact reports and matching the original mesh budget.
 
