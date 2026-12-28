@@ -53,6 +53,16 @@ The first command prepares `out/scripter-prompt.md` for a writing agent, includi
 
 The checker validates against the film, writes a readable `out/screenplay.md` and writes a proposed `out/scripted-film.json` with the new title and beats. Your original project remains intact. Stage code still directs the cameras, animation and effects. The scene and sound notes guide those edits. After a full render, use `npm run review -- out/film-1920x1080.mp4 --notes out/script-cues.json` with your output name to see each planned event beside the surrounding frames.
 
+### Script, dialogue and choreography in 5.4
+
+Studio 5.4 expands the filmmaking pipeline with pure-JS, seek-deterministic modules (zero new dependencies):
+
+- **Screenplay & diagnostics (`scripter.mjs`):** `npm run script:init -- screenplay.json` scaffolds `out/scripted-film.json` with captions directly from a standalone script; both `script:check` and `script:init` also export `out/screenplay.fountain`, `out/sound-spot.json` and `out/dialogue-sheet.json` while warning on dialogue overflows, speaker overlaps and 180-degree axis flips.
+- **Dialogue direction (`src/shared/dialogue.js`):** `estimateSpeechDuration()`, previs `textToVisemes()`, `dialogueToCaptions()` and `dialogueScene()` coordinate speaking breath leads, listener reactions, gaze shifts and natural blinks; `performance.js` adds `determination`, `skepticism` and `awe`.
+- **Choreography & camera coverage (`src/shared/choreography.js`, `src/shared/camera.js`):** `blockingTrack()` (with `plantedMotion`-compatible `footContacts()`), 5-phase `actionSequence()` with `hitstop` and `reactionTrack()`, ensemble `formation()`, `checkLineOfAction()`, `checkBlocking()`, `frameShot()`, `coveragePair()`, `dollyZoomFocal()`, `cameraProject()` and sub-frame-safe `cameraRig` impulses.
+
+See [Screenwriting & dialogue](references/screenwriting.md) and [Choreography & coverage](references/choreography.md) for worked examples.
+
 ### Human action in 5.3
 
 ```sh

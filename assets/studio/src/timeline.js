@@ -178,6 +178,11 @@ export function timeline(film) {
         typeof row.text === 'string' && row.text.trim() && uint(row.frames),
         'Caption needs text and frames',
       );
+      if (row.speaker !== undefined)
+        need(
+          typeof row.speaker === 'string' && row.speaker.trim(),
+          'Caption speaker must be a non-empty string',
+        );
       return cue(row);
     })
     .sort((a, b) => a.start - b.start);
@@ -192,6 +197,11 @@ export function timeline(film) {
           row.frames > 0,
         'Graphic needs type, text and positive frames',
       );
+      if (row.y !== undefined)
+        need(
+          Number.isFinite(row.y) && row.y >= 0.05 && row.y <= 0.95,
+          'Graphic y must be a finite number in [0.05, 0.95]',
+        );
       return {
         type: 'title',
         align: 'center',

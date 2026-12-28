@@ -26,7 +26,10 @@ Block a thought, anticipation, action, overshoot and recovery where appropriate.
 The starter separates a performer (`src/shared/pip.js`), set (`valley.js`), sampling (`motion.js`) and direction (`src/stages/meadow.js`). Use `pose` with strictly increasing times and equally sized value rows when easing to rest at each key. For richer motion use the shared core modules:
 
 - **`motion.js`** — `curve(keys, t, { mode: 'catmull'|'bezier'|'linear'|'smooth'|'step'|'twos' })` for continuous splines, cubic-bezier eases and anime on-twos holds; `slerpPose` for shortest-arc quaternion keys; `noise1D`/`fbm1D` for deterministic drift.
-- **`camera.js`** — `focalToFov(mm, aspect)` and `cameraRig(camera, config)` for 35 mm focal length, spline dollies, target tracking, auto-focus and deterministic handheld shake.
+- **`camera.js`** — `focalToFov(mm, aspect)`, `SHOT_SIZES`, `frameShot()`, `coveragePair()` (same-side 180-degree master/reverse framing), `dollyZoomFocal()`, `cameraProject()`, and `cameraRig(camera, config)` with splines, target tracking, auto-focus, handheld drift and sub-frame-safe impact `impulses`.
+- **`choreography.js`** — `blockingTrack()` (with `plantedMotion`-compatible `footContacts()`), 5-phase `actionSequence()` with `hitstop` and `reactionTrack()`, ensemble `formation()`, `checkLineOfAction()` and `checkBlocking()`. See [Choreography & coverage](choreography.md).
+- **`dialogue.js`** — `estimateSpeechDuration()`, previs `textToVisemes()`, `dialogueToCaptions()` and `dialogueScene()`. See [Screenwriting & dialogue](screenwriting.md).
+- **`performance.js`** — includes `determination`, `skepticism` and `awe` alongside core dramatic expressions.
 - **`kinematics.js`** — `twoBone`, `springTrack`, `springTrack3D`, `lookChain` (reset-deterministic multi-joint aim) and `footLock` (ground-clamped stance lock).
 - **`clips.js`** — `clipSequencer(actor, animations, schedule)` for seek-deterministic GLB clip blending, loops (`repeat`/`once`/`pingpong`) and crossfades.
 - **`cloth.js`** — `bakeCloth({ geometry, pinned, colliders, wind, seconds })` for fixed-step Verlet cloth/strands compatible with WebGL, WebGPU and Cycles (`mesh.userData.deforming = true`).

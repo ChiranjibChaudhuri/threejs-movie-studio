@@ -1,4 +1,4 @@
 interface:
   display_name: "Three.js Movie Studio"
-  short_description: "Script and animate 3D movies with capture, rigs and physics"
+  short_description: "Script, dialogue, choreography and 3D movie direction"
   default_prompt: "Use $threejs-movie-studio to develop my idea or screenplay into an animated film. Ask how much creative control I want for this project."

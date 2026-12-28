@@ -56,6 +56,26 @@ export const expressions = {
     ...pair('mouthUpperUp', 0.38, 0.21),
     ...pair('eyeSquint', 0.38),
   },
+  determination: {
+    ...pair('browDown', 0.44, 0.46),
+    ...pair('eyeSquint', 0.28),
+    ...pair('mouthPress', 0.34),
+    jawForward: 0.14,
+  },
+  skepticism: {
+    browOuterUpLeft: 0.62,
+    browDownRight: 0.38,
+    ...pair('eyeSquint', 0.24, 0.12),
+    ...pair('mouthPress', 0.24),
+    mouthRight: 0.18,
+  },
+  awe: {
+    browInnerUp: 0.48,
+    ...pair('browOuterUp', 0.34),
+    ...pair('eyeWide', 0.42),
+    jawOpen: 0.18,
+    ...pair('mouthSmile', 0.16),
+  },
 };
 const named = {
   A: 'viseme_PP',

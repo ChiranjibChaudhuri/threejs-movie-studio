@@ -35,6 +35,16 @@ Set `"bed":true` for ambience or another continuous stem. Check and render warn 
 3. Map mouth cues to that character's controls. Start with rest, closed lips for M/B/P, upper teeth to lower lip for F/V, rounded O/U, spread E and an open jaw for A. Interpolate across one or two frames, protect full closures, anticipate stressed vowels slightly and release into silence. Keep emotion independent from speech. Look at `src/shared/pip.js` for a hand-keyed opening, rounding and smile curve. Replace the sample line and its time origin for the new dialogue.
 4. For a cue starting within one shot, sample at `(frame - cue.frame) / fps`. For cuts through a line, give each angle the same source performance with explicit offsets. For a morph rig, verify `morphTargetDictionary`, zero inactive weights and apply the face pass after body animation. Inspect consonants muted and then listen in sync.
 
+### Dialogue timing, previs visemes and spotting
+
+Use `src/shared/dialogue.js` to budget lines, coordinate two- or multi-character conversations and generate wrapped captions before final voice recording:
+
+- `estimateSpeechDuration(text, { wpm, delivery, fps })` — computes words, punctuation pauses and delivery-adjusted seconds/frames.
+- `textToVisemes(text, { start, duration, delivery })` — deterministic grapheme-to-Preston-Blair (`A`–`H`, `X`) cues for previs/blocking only. For final spoken films, replace `line.cues` with real Rhubarb alignments from the dry WAV.
+- `dialogueScene({ cast, lines, fps })` — builds `faceTrack()`-compatible `actorPerformance()` configs with breath leads, listener reaction delays, gaze shifts, blink spacing and `emphasis(time)`.
+- `dialogueToCaptions(lines, fps, { maxChars, minFrames, speakerPrefix })` — wraps lines to at most two lines for `film.json`.
+- Running `npm run script:check` or `npm run script:init` writes `out/sound-spot.json` and `out/dialogue-sheet.json` with J-cut/L-cut bridges, durations and cast word counts.
+
 ### Reuse an alignment
 
 For a morph rig use [the face track](performance.md#speech-and-expression). It accepts the same timed cues and reserves mouth movement for the recording while keeping the upper face active. Use the following lower-level sampler for a custom rig.

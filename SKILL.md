@@ -1,9 +1,9 @@
 ---
 name: threejs-movie-studio
-description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers prompt-to-screenplay direction, BVH motion capture, natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
+description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers prompt-to-screenplay direction, Fountain export, dialogue scenes and previs visemes, blocking and action choreography, 180-degree camera coverage, BVH motion capture, natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
 ---
 
-# Three.js Movie Studio 5.3
+# Three.js Movie Studio 5.4
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -24,7 +24,7 @@ For a critique, inspect the supplied video yourself. Start at the review steps b
 
 For a story brief, use the [Scripter prompt](assets/studio/SCRIPTER.md) yourself before building the scene. Apply the director's latest corrections. Match the requested genre through the characters' actions, costume and staging. Set appearance and exclusions explicitly. Do not carry props or wardrobe over from an unrelated template. Preserve the supplied script when the request concerns only rendering or another technical change.
 
-For a new edit, write the script first, budget its frame counts and build the matching shot list. For an existing edit, preserve the locked shot IDs and durations unless the director requests a recut. Write `screenplay.json` in the project and run `npm run script:check`. Review the resulting screenplay and translate the acting and event notes into real rig, camera and sound cues. For the full movie, pass `--notes out/script-cues.json` to `review.mjs` and compare each cue to its neighboring frames. The checker does not animate these cues. See [the worked example](assets/duel/screenplay.json). A request for a prompt alone should receive a self-contained prompt.
+For a new edit, write the script first, budget its frame counts and build the matching shot list — or run `npm run script:init -- screenplay.json` to scaffold `out/scripted-film.json`, captions, Fountain (`out/screenplay.fountain`), `out/sound-spot.json` and `out/dialogue-sheet.json` directly. For an existing edit, preserve the locked shot IDs and durations unless the director requests a recut. Write `screenplay.json` in the project and run `npm run script:check`. Review the resulting screenplay diagnostics (`dialogue-overflow`, `overlap`, `axis`), then translate the acting and event notes into real rig, camera and sound cues (`dialogue.js`, `choreography.js`, `frameShot`/`coveragePair`). For the full movie, pass `--notes out/script-cues.json` to `review.mjs` and compare each cue to its neighboring frames. The checker does not animate these cues. See [Screenwriting & dialogue](references/screenwriting.md), [Choreography & coverage](references/choreography.md) and [the worked example](assets/duel/screenplay.json). A request for a prompt alone should receive a self-contained prompt.
 
 ## Choose the workflow and starter
 
@@ -32,11 +32,11 @@ Pick the closest starter flag for `scripts/create.mjs` and read only the referen
 
 | Goal | Starter flag | Key references |
 | --- | --- | --- |
-| Stylized film, dialogue, captions and audio | _(omit flag)_ | [Studio commands](references/studio.md), [Direction](references/direction.md), [Animation](references/animation.md), [Sound](references/sound.md) |
+| Stylized film, dialogue, captions and audio | _(omit flag)_ | [Studio commands](references/studio.md), [Direction](references/direction.md), [Screenwriting & dialogue](references/screenwriting.md), [Animation](references/animation.md), [Sound](references/sound.md) |
 | Human close-up, sheet fitting and GLB bust export | `--portrait` | [Faces, references and light](references/performance.md), [Character Studio](references/character-studio.md), [Hardware & preflight](references/studio-2.md) |
 | Full-body animal/cutout rig, catch and 4K trace | `--performer` | [Performer workflow](references/performer.md), [Rendering options](references/rendering.md) |
 | Multi-shot Rapier physics chain and rig review | `--dispatch` | [Physics and motion](references/physics.md), [Performer workflow](references/performer.md) |
-| Human action, close combat and high-poly characters | `--duel` | [Human movement and detail](references/human-motion.md), [Realistic performance](references/realism.md), [Detail review](references/detail-review.md) |
+| Human action, close combat and high-poly characters | `--duel` | [Choreography & coverage](references/choreography.md), [Human movement and detail](references/human-motion.md), [Realistic performance](references/realism.md), [Detail review](references/detail-review.md) |
 | Procedural landscape, daylight and Cycles/OptiX | `--alpine` | [Outdoor cinematography](references/outdoor.md), [Rendering options](references/rendering.md) |
 
 Always apply [Detail review](references/detail-review.md) before delivery, scaled to the deliverable.

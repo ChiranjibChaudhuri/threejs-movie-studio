@@ -55,7 +55,7 @@ function drawGraphics(index) {
     ctx.font = `600 ${fontSize}px Georgia, serif`;
     if (g.type === 'lowerThird') {
       ctx.textAlign = 'left';
-      const y = Math.round(height * 0.84);
+      const y = g.y !== undefined ? Math.round(height * g.y) : Math.round(height * 0.84);
       ctx.fillStyle = 'rgba(11,16,24,0.72)';
       ctx.fillRect(padX - 18, y - fontSize * 1.15, Math.min(width * 0.6, ctx.measureText(g.text).width + 36), fontSize * (g.subtext ? 2.15 : 1.45));
       ctx.fillStyle = g.color ?? '#f6f1e4';
@@ -67,7 +67,7 @@ function drawGraphics(index) {
     } else {
       ctx.textAlign = g.align === 'left' ? 'left' : g.align === 'right' ? 'right' : 'center';
       const x = g.align === 'left' ? padX : g.align === 'right' ? width - padX : width / 2;
-      const y = height * 0.48;
+      const y = g.y !== undefined ? height * g.y : height * 0.48;
       ctx.fillText(g.text, x, y);
       if (g.subtext) {
         ctx.font = `400 ${Math.round(fontSize * 0.5)}px system-ui, sans-serif`;
@@ -273,13 +273,33 @@ if (capture) {
         const { shot, start, ms } = await draw(i);
         select.value = start;
         seek.value = i;
+        const sec = Math.floor(i / film.fps);
+        const tc =
+          String(Math.floor(sec / 60)).padStart(2, '0') +
+          ':' +
+          String(sec % 60).padStart(2, '0') +
+          ':' +
+          String(i % film.fps).padStart(2, '0');
         $('#clock').textContent =
-          (i / film.fps).toFixed(2) + 's  /  ' + (frames / film.fps).toFixed(2) + 's   ·   F' + i;
+          tc +
+          ' · ' +
+          (i / film.fps).toFixed(2) +
+          's / ' +
+          (frames / film.fps).toFixed(2) +
+          's · F' +
+          i;
         $('#beat').textContent = shot.beat ?? '';
         const stats = $('#stats');
-        if (stats)
+        if (stats) {
+          let lensLabel = '';
+          if (stage?.camera?.isPerspectiveCamera) {
+            const aspect = stage.camera.aspect || width / height;
+            const mm = Math.round(36 / (2 * aspect * Math.tan(T.MathUtils.degToRad(stage.camera.fov) / 2)));
+            lensLabel = ' · ' + mm + 'mm';
+          }
           stats.textContent =
-            ms.toFixed(1) + ' ms · ' + renderer.info.render.calls + ' calls';
+            ms.toFixed(1) + ' ms · ' + renderer.info.render.calls + ' calls' + lensLabel;
+        }
         $('#sub').textContent =
           cc.ariaPressed === 'true'
             ? subs

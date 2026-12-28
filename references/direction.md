@@ -1,5 +1,7 @@
 # Direction and continuity
 
+For deep craft guides on dramatic structure, dialogue subtext, action beats and camera coverage, see [Screenwriting and dialogue](screenwriting.md) and [Choreography and coverage](choreography.md).
+
 ## Enter at the supplied level
 
 | Starting material | First useful artifact |
@@ -24,7 +26,7 @@ Example at 24 fps from the starter film
 | S01-020 | 72–155 | Close view. A surprised mouth shape, a pause and a shift of gaze past the visitor. | Speak “Oh. You brought friends.” The first answering points appear. |
 | S01-030 | 156–239 | The camera retreats as the hand lowers and the valley answers. | Let the wings and light finish the thought. |
 
-Record the target of each eyeline, camera side, lens, screen direction, light direction and entry/exit pose. For shot review provide IDs and timecodes alongside stills. Mark provisional temp material explicitly. When a user approves a stage record the scope of that approval.
+Record the target of each eyeline, camera side, lens, screen direction, light direction and entry/exit pose. For shot review provide IDs and timecodes alongside stills. Mark provisional temp material explicitly. When a user approves a stage record the scope of that approval. For standalone scripts, run `npm run script:init -- screenplay.json` to scaffold `out/scripted-film.json`, `out/screenplay.fountain`, `out/sound-spot.json` and `out/dialogue-sheet.json` with overflow, overlap and 180-degree axis diagnostics.
 
 ## Route by film
 
