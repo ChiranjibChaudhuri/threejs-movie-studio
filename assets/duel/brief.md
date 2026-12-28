@@ -1,0 +1,5 @@
+Write an 18-second, 24 fps, wordless supernatural martial-arts short called Ember and Tide. Make the action feel like a gritty arena fighting game with two original adult fighters. Start with a human face and end with a small, quiet gesture after the finishing strike.
+
+Rin, on the left, wears a sleeveless jade crossover tunic, ivory forearm tape and a teal head tie. He wins by waiting for an opening. Vale, on the right, has a topknot, a crimson head tie, dark wraps and a red sash across his shoulder. He tries to win by rushing. Keep eyes, jaws, shoulders and hands readable throughout. No helmets, plate armor, medieval knights, weapons, text or dialogue.
+
+In a ruined courtyard at eclipse, Vale lunges, Rin blocks and counters, Vale lands a hook, and Rin sends him back with a kick. Vale launches a smoky flying kick. Rin ducks, rises into an uppercut, freezes Vale and shatters the frozen form with one punch. Show Vale’s red tie falling among the fragments, then Rin lowering his hands. Keep hits on the existing sound accents. Separate anticipation, impact and recovery. Use the locked edit below.

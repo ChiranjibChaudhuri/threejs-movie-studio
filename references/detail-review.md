@@ -78,6 +78,12 @@ const tire = rolling(wheelSamples, effectiveRadius, metersPerUnit);
 - `separation` accepts optional local XYZ arrays on either socket. `texels` estimates per-triangle linear texels per meter for ordinary single-material static meshes. Compare the median and 10th/90th percentiles between similar surfaces. Inspect collapsed UVs and zero-area faces. This estimate ignores filtering and directional stretch. For procedural surfaces use a known-size motif and compare rendered crops.
 - `motion` takes ordered `{t,d}` rows in seconds and scene distance along one axis. Compare vertical acceleration to the intended physical model in meters per second squared. `rolling` takes `{t,x,z,yaw,angle}` with unwrapped radians, forward +Z, positive yaw toward +X, positive spin forward and a level floor. Adapt coordinates to the rig. Sample a named wheel center grounded through the interval. Inspect absolute slip and lateral displacement per step and accumulated over the move so opposite errors cannot cancel. Use the local surface tangent on slopes. Pass a scale of 1 and report scene units if metric calibration is absent.
 
+## Review against the script
+
+If the project has a `screenplay.json`, run `npm run script:check`. For a full film use the resulting `out/script-cues.json` with `review.mjs --notes`. The cue list uses absolute frame numbers, including transition overlaps. For individual shot renders select only events in the exported interval.
+
+For each contact, compare approach, touch and recovery at the same lens. Check the striking surface against its target, including depth, and keep the receiver's reaction readable. Reduce glare or delay recoil if the strike disappears under camera motion. Compare at normal speed before accepting a change. A correct timestamp cannot establish that two surfaces actually meet.
+
 ## Inspect the encoded file
 
 ```sh

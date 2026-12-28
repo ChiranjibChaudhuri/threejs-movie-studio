@@ -24,19 +24,27 @@ import {
   keys,
 } from '../shared/art.js';
 import { sentinel } from '../shared/sentinel.js';
-import { perform, sideStep } from '../shared/performance-ice.js';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { loadCapture } from '../shared/mocap.js';
+import { boxingPerformance } from '../shared/boxing.js';
+import { sideStep } from '../shared/performance-ice.js';
 import { court } from '../shared/court.js';
 import { release } from '../shared/motion.js';
 import { effects } from '../shared/ice.js';
 import { grade } from '../shared/finish.js';
-export function build({ renderer, width, height, shot }) {
+export async function build({ renderer, width, height, shot }) {
   const human = shot?.human ?? {};
+  const [model, capture] = await Promise.all([
+    human.costume === 'martial' ? new GLTFLoader().loadAsync('/media/rowan.glb') : null,
+    human.capture && human.motion !== 'authored' ? loadCapture('/' + human.capture) : null,
+  ]);
+  const perform = boxingPerformance(capture, human.motion);
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(34, width / height, 0.035, 142);
   const set = court(scene, renderer);
-  const dawn = sentinel(scene, false, human),
-    night = sentinel(scene, true, human);
-  const fx = effects(scene, night, human.motion);
+  const dawn = sentinel(scene, false, human, model?.scene),
+    night = sentinel(scene, true, human, model?.scene);
+  const fx = effects(scene, night, human.motion, human.costume === 'martial');
   const finish = grade(renderer, scene, camera, width, height);
   function block(f) {
     const R = f >= 357;
@@ -84,8 +92,8 @@ export function build({ renderer, width, height, shot }) {
       let u = (f - 113) / 45,
         w = ramp(123, 149, f);
       C.set(-1.13 + 1.61 * u, 0.542 + 0.32 * u, 3.83 + 1.11 * w);
-      look.set(-0.553 + 1.05 * w, 1.02 + 0.193 * Math.sin(u * 3.75), 0.024);
-      lens = 35;
+      look.set(-0.553 + 1.05 * w, 1.02 + 0.125 * Math.sin(u * 3.75), 0.024);
+      lens = 37;
       tilt = 0.046 - 0.063 * w;
     } else if (f < 187) {
       const u = (f - 158) / 29;
@@ -145,19 +153,22 @@ export function build({ renderer, width, height, shot }) {
       lens = 32 - u * 3;
     }
     let shake = 0;
+    // Let the audience see contact before the recoil reaches the lens.
     for (let [i, p] of [
       [58, 0.055],
       [78, 0.065],
       [95, 0.083],
       [125, 0.117],
-      [147, 0.048],
-      [205, 0.04],
+      [148, 0.048],
+      [215, 0.04],
       [229, 0.087],
-      [248, 0.06],
+      [249, 0.06],
       [295, 0.056],
       [356, 0.115],
     ])
-      if (f >= i) shake += p * Math.exp((i - f) * 0.275);
+      if (f > i && f < i + 10)
+        shake +=
+          p * 0.5 * ramp(i, i + 1, f) * Math.exp((i + 1 - f) * 0.45) * (1 - ramp(i + 6, i + 10, f));
     look.x += shake * Math.sin(7.27 * f);
     look.y += shake * Math.cos(2.524 * f) + 0.006 * Math.cos(f * 0.132);
     camera.position.copy(C);
@@ -174,6 +185,7 @@ export function build({ renderer, width, height, shot }) {
     draw,
     block,
     dispose() {
+      capture?.dispose();
       finish.dispose();
       set.dispose();
       release(scene);

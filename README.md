@@ -37,10 +37,23 @@ Pass one flag after the new folder name. Each starter includes its own shot list
 | `--portrait` | Rowan | [Facial acting](references/character-studio.md), gaze, expressions and character sheets |
 | `--performer` | Fern | [Full-body rigging](references/performer.md), front and rear views, and a physical catch |
 | `--dispatch` | The sorting machine | [Rapier physics](references/physics.md), contacts and continuity across five shots |
-| `--duel` | Crown of Rime | [Human movement and character geometry](references/human-motion.md), planted feet, impact timing, dense armor and cloth |
+| `--duel` | Ember and Tide | [Human movement and character geometry](references/human-motion.md), planted feet, impact timing, boxing capture, deforming limbs and expressive faces |
 | `--alpine` | Spring Passage | [Procedural daylight](references/outdoor.md), terrain, wind and a hiker's foot placement |
 
-### Human action in 5.1
+### From a brief to a screenplay
+
+The [Scripter prompt](assets/studio/SCRIPTER.md) turns a brief into visual constraints, character actions, camera directions and timed events. A generated duel project contains an [example brief](assets/duel/brief.md) and [matching screenplay](assets/duel/screenplay.json). Run the following commands in the project.
+
+```sh
+npm run script -- --file brief.md
+npm run script:check
+```
+
+The first command prepares `out/scripter-prompt.md` for a writing agent, including the current edit. It makes no external AI calls. Use `npm run script -- --new "Write a 30-second chase through a flooded courtyard"` to omit the current shot table. Save the agent's JSON as `screenplay.json`. For a new edit, create matching shots in `film.json` before checking.
+
+The checker validates against the film, writes a readable `out/screenplay.md` and writes a proposed `out/scripted-film.json` with the new title and beats. Your original project remains intact. Stage code still directs the cameras, animation and effects. The scene and sound notes guide those edits. After a full render, use `npm run review -- out/film-1920x1080.mp4 --notes out/script-cues.json` with your output name to see each planned event beside the surrounding frames.
+
+### Human action in 5.2
 
 ```sh
 node threejs-movie-studio/scripts/create.mjs "Fight study" --duel
@@ -49,6 +62,8 @@ npm ci --ignore-scripts
 npm run check
 npm run preview
 ```
+
+The duel features two original martial artists, an eight-second boxing capture blended into the 18-second choreography, and a timed example screenplay. The [asset notices](NOTICES.md) identify the performance and character sources.
 
 The duel, hiker and portrait starters enable `"human": { "motion": "natural", "detail": "high" }` in `film.json`. Override either property on a single shot. Use `draft` for faster geometry previews. The [motion guide](references/human-motion.md) covers imported clips, retiming, contact reports and matching the original mesh budget.
 

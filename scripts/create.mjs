@@ -50,6 +50,12 @@ if (portrait || performer || alpine || duel)
       filter: (path) => !/[\\/](node_modules|out|models|\.git)$/.test(path),
     },
   );
+if (duel) {
+  for (const name of ['media/rowan.glb', 'reference/Avatar-license.md']) {
+    const file = resolve(root, name);
+    cpSync(resolve(assets, 'portrait', name), file, { errorOnExist: true, force: false });
+  }
+}
 if (dispatch) cpSync(resolve(assets, 'performer/dispatch.json'), resolve(root, 'film.json'));
 for (const name of ['LICENSE', 'NOTICES.md']) {
   cpSync(resolve(assets, '..', name), resolve(root, name), { errorOnExist: true, force: false });

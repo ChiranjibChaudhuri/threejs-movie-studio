@@ -1,3 +1,4 @@
+import { martialOutfit } from './martial.js';
 import { fitPelvis, solveLimb } from './human-motion.js';
 import { segments } from './human-detail.js';
 import {
@@ -643,7 +644,8 @@ function soleHeight(boot) {
   const n = V(0, 1, 0).applyQuaternion(boot.quaternion.clone().invert());
   return 0.081 * n.y - 0.072 * n.x + Math.hypot(0.166 * n.x, 0.032 * n.y, 0.09 * n.z);
 }
-export function sentinel(scene, dark, human = {}) {
+export function sentinel(scene, dark, human = {}, model = null) {
+  const martial = human.costume === 'martial';
   const root = group(scene),
     sign = dark ? -1 : 1;
   root.scale.x = sign;
@@ -676,28 +678,33 @@ export function sentinel(scene, dark, human = {}) {
   const chest = group(root),
     head = group(root),
     belt = group(root);
-  torso(chest, m, dark, belt);
-  helm(head, m, dark);
+  if (!martial) {
+    torso(chest, m, dark, belt);
+    helm(head, m, dark);
+  }
   const arms = [],
     legs = [];
   for (let s of [-1, 1]) {
     const q = [group(root), group(root), group(root)],
       l = [group(root), group(root), group(root)];
-    for (let j = 0; j < 2; j++) {
-      limb(q[j], m, j, s);
-      limb(l[j], m, 2 + j, s);
+    if (!martial) {
+      for (let j = 0; j < 2; j++) {
+        limb(q[j], m, j, s);
+        limb(l[j], m, 2 + j, s);
+      }
+      hand(q[2], m, s);
+      boot(l[2], m);
     }
-    hand(q[2], m, s);
-    boot(l[2], m);
     arms.push(q);
     legs.push(l);
   }
+  const outfit = martial ? martialOutfit(root, chest, belt, head, arms, legs, dark, model) : null;
   const cloth = [],
     cols = segments(root.userData.detail, 8),
     rows = segments(root.userData.detail, 20);
   for (let j = 0; j < 4; j++) {
     let g = new T.PlaneGeometry(1, 1, cols, rows);
-    const o = mesh(root, g, m.leather);
+    const o = mesh(root, g, outfit?.cloth ?? m.leather);
     o.frustumCulled = false;
     cloth.push(g);
   }
@@ -739,10 +746,10 @@ export function sentinel(scene, dark, human = {}) {
       -(weight?.lean ?? lean) + air,
       'ZYX',
     );
-    head.position.copy(safe(chest, V(0.026, 0.766, 0)));
+    head.position.copy(safe(chest, V(0.026, martial ? 0.746 : 0.766, 0)));
     head.rotation.set(
       0.04 * Math.sin(f * 0.076) * live,
-      -0.32 - yaw * 0.14 - (weight?.turn ?? 0),
+      (martial ? -0.42 : -0.32) - yaw * 0.14 - (weight?.turn ?? 0),
       -(weight?.pitch ?? pitch) - lean * 0.26 + air,
       'ZYX',
     );
@@ -781,6 +788,7 @@ export function sentinel(scene, dark, human = {}) {
       feet.push(wx(foot));
       contacts.push({ planted, clearance: foot.y - height, error: foot.distanceTo(ankle) });
     }
+    outfit?.update(f, freeze);
     for (let j = 0; j < cloth.length; j++) {
       const a = cloth[j].attributes.position;
       for (let i = 0; i < a.count; i++) {
@@ -790,7 +798,11 @@ export function sentinel(scene, dark, human = {}) {
         let tab = j >= 2,
           z = v * (tab ? 0.078 : 0.144),
           L = (tab ? 0.394 : dark ? 0.983 : 0.85) * (1 + 0.065 * Math.cos(u * 6 + j * 0.55));
-        let q = safe(tab ? belt : chest, V(tab ? 0.145 : -0.116, tab ? 0.082 : 0.57, z));
+        if (martial) L = (tab ? 0.284 : 0.423) * (1 + 0.07 * Math.sin(j * 2 + u));
+        let q = safe(
+          tab || martial ? belt : chest,
+          V(tab ? 0.145 : -0.116, tab || martial ? 0.082 : 0.57, z),
+        );
         if (weight) q.x += weight.trail * t * t * (tab ? 0.35 : 1);
         const wave = Math.sin(f * 0.18 - 6 * t + j * 0.7 + u) * 0.058;
         let X =
@@ -799,7 +811,7 @@ export function sentinel(scene, dark, human = {}) {
         let Y = q.y - L * t + (tab ? 0 : 0.16 * t * t + wave * 1.15 * t);
         let Z =
           q.z +
-          u * (tab ? 0.145 : 0.289) * (1 + 0.5 * t) +
+          u * (martial ? 0.091 : tab ? 0.145 : 0.289) * (1 + 0.5 * t) +
           (tab ? 0.05 : 0.095) * t * v +
           Math.sin(t * 9 + u * 13 - j * 0.7 + f * 0.12) * 0.021;
         a.setXYZ(i, X, Math.max(0.02, Y), Z);
@@ -807,7 +819,7 @@ export function sentinel(scene, dark, human = {}) {
       a.needsUpdate = true;
       cloth[j].computeVertexNormals();
     }
-    if (dark)
+    if (dark && !martial)
       for (const [p, c, w, r] of saved) {
         p.color.copy(c).lerp(ice, freeze * 0.87);
         if (p.isMeshStandardMaterial) {

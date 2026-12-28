@@ -1,29 +1,40 @@
 import { Scene } from 'three';
 import { meshStats } from '../src/shared/human-detail.js';
 import { sentinel } from '../src/shared/sentinel.js';
-import { perform, sideStep } from '../src/shared/performance-ice.js';
+import { readFileSync } from 'node:fs';
+import { motionCapture } from '../src/shared/mocap.js';
+import { boxingPerformance } from '../src/shared/boxing.js';
+import { sideStep } from '../src/shared/performance-ice.js';
 import { ramp } from '../src/shared/art.js';
 
 const cast = new Map();
-function actors(detail) {
-  if (!cast.has(detail)) {
+const captures = new Map();
+function actors(detail, costume) {
+  const key = JSON.stringify([detail, costume]);
+  if (!cast.has(key)) {
     const scene = new Scene();
     cast.set(
-      detail,
+      key,
       [false, true].map((dark) => {
-        const actor = sentinel(scene, dark, { detail });
+        const actor = sentinel(scene, dark, { detail, costume });
         return { ...actor, dark, ...meshStats(actor.root) };
       }),
     );
   }
-  return cast.get(detail);
+  return cast.get(key);
 }
 
 // Inspect contacts after IK. Include the previous sample at a continuous cut,
 // and the intervening half-frame to catch quick wrist turns around impacts.
 export function inspect({ shot, start }, film) {
   const { motion = 'natural', detail = 'high' } = shot.human ?? {};
+  const { costume, capture } = shot.human ?? {};
+  if (capture && motion !== 'authored' && !captures.has(capture))
+    captures.set(capture, motionCapture(readFileSync(capture, 'utf8')));
+  const perform = boxingPerformance(captures.get(capture), motion);
   const result = {
+      costume,
+      capture: motion === 'authored' ? undefined : capture,
       motion,
       detail,
       triangles: [],
@@ -37,7 +48,7 @@ export function inspect({ shot, start }, film) {
   const mm = (m) => Math.round(m * 1e5) / 100;
   const first = shot.offset ?? 0,
     step = 24 / film.fps;
-  for (const actor of actors(detail)) {
+  for (const actor of actors(detail, costume)) {
     result.triangles.push(actor.triangles);
     let previous = null,
       rotations;

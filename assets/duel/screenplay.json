@@ -1,0 +1,376 @@
+{
+  "title": "Ember and Tide",
+  "premise": "Rin tries to end the duel with a counterkick. When Vale answers from the air, Rin draws him into a narrower line of attack and freezes him there.",
+  "locks": [
+    "Two original adult martial artists fight bareheaded on an eclipse-lit stone court. Their mouths, eyes and arms stay visible. Exclude helmets, plate armor, capes and weapons.",
+    "Rin begins on screen left in teal and ivory. Vale faces him from screen right in crimson and charcoal. Keep the camera on the near side of their axis.",
+    "Show what causes each hit before adding sparks, smoke or frost. The flash fades in time to read the recovery.",
+    "Vale's crimson head tie is intact until the shatter. It is the only red garment on the floor afterward.",
+    "Rin wins. End on his release of tension. No dialogue, titles or victory text."
+  ],
+  "assumptions": [
+    "One continuous 18-second performance at 24 fps. The soundtrack cues describe the scored cut. The reusable starter is silent."
+  ],
+  "cast": [
+    {
+      "id": "Rin",
+      "name": "Rin",
+      "look": "Swept-back hair, jade head tie and sleeveless crossover tunic. Ivory tape on the forearms.",
+      "intent": "He waits for the second attack. His gaze stays on Vale as his weight settles onto the supporting leg."
+    },
+    {
+      "id": "Vale",
+      "name": "Vale",
+      "look": "A topknot above a red head tie. A crimson sash crosses one shoulder. Dark tape covers the forearms.",
+      "intent": "He wants to break Rin's guard before Rin can set his feet. Each failed rush costs him more time on the ground."
+    }
+  ],
+  "shots": [
+    {
+      "id": "Vow",
+      "frames": 25,
+      "cast": [
+        "Rin"
+      ],
+      "beat": "The ember light catches Rin’s eyes before his hands come up.",
+      "acting": "Rin fixes his gaze across the court. His chin tucks and his shoulders rise a fraction after his wrists.",
+      "camera": "Tight three-quarter view. Push in, keeping both eyes and the start of the guard visible.",
+      "in": "court-before-challenge",
+      "out": "guard-rising",
+      "events": [
+        {
+          "frame": 17,
+          "kind": "action",
+          "actor": "Rin",
+          "cue": "Blink as the guard comes up."
+        }
+      ]
+    },
+    {
+      "id": "Terrace",
+      "frames": 25,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Vale drops below Rin’s guard, then drives off the stone.",
+      "acting": "Rin takes a short step. Vale draws his striking arm back and loads the rear foot before launch.",
+      "camera": "Widen to establish both sets of feet against the paving seams. Ease toward Vale’s line.",
+      "in": "guard-rising",
+      "out": "vale-in-flight",
+      "events": [
+        {
+          "frame": 18,
+          "kind": "action",
+          "actor": "Vale",
+          "cue": "Rear foot leaves the court."
+        }
+      ]
+    },
+    {
+      "id": "Parry",
+      "frames": 41,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Rin intercepts Vale’s rush and answers under the elbow.",
+      "acting": "Vale’s fist meets crossed forearms. Rin absorbs the blow through bent knees, then turns a shoulder into the opening.",
+      "camera": "Move along the near side. Hold both wrists and Vale’s exposed ribs in the frame.",
+      "in": "vale-in-flight",
+      "out": "vale-turns-in",
+      "events": [
+        {
+          "frame": 8,
+          "kind": "contact",
+          "actor": "Vale",
+          "cue": "Punch meets Rin’s two-arm guard."
+        },
+        {
+          "frame": 8,
+          "kind": "sound",
+          "cue": "Blunt crack over the rush of air."
+        },
+        {
+          "frame": 28,
+          "kind": "contact",
+          "actor": "Rin",
+          "cue": "Short return to the ribs. Vale folds over the strike."
+        }
+      ]
+    },
+    {
+      "id": "Hook",
+      "frames": 22,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Vale swings over the lowered guard and snaps Rin’s head back.",
+      "acting": "Rin squints at contact. His shoulders follow his head and one foot steps back to catch his weight.",
+      "camera": "Chest-high two-shot, slightly canted. Keep the recoil in the same shot as the blow.",
+      "in": "vale-turns-in",
+      "out": "rin-recoils",
+      "events": [
+        {
+          "frame": 4,
+          "kind": "contact",
+          "actor": "Vale",
+          "cue": "Hook catches the side of Rin’s face."
+        }
+      ]
+    },
+    {
+      "id": "Counter",
+      "frames": 45,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Rin chambers a high kick and drives Vale to the far edge of the court.",
+      "acting": "Rin keeps his supporting boot under the hip. The free knee leads, the lower leg unfolds, then the knee folds before landing. Vale’s arms trail his chest.",
+      "camera": "Drop low and widen for the full kick. Pan with Vale’s retreat to reveal the distance lost.",
+      "in": "rin-recoils",
+      "out": "vale-down",
+      "events": [
+        {
+          "frame": 12,
+          "kind": "contact",
+          "actor": "Rin",
+          "cue": "Lead boot meets Vale’s upper chest."
+        },
+        {
+          "frame": 35,
+          "kind": "contact",
+          "actor": "Vale",
+          "cue": "Vale hits the stone and catches himself low."
+        }
+      ]
+    },
+    {
+      "id": "Smoke",
+      "frames": 29,
+      "cast": [
+        "Vale"
+      ],
+      "beat": "Vale draws breath on one knee. A dark wake gathers behind him.",
+      "acting": "He lifts his eyes first and drives his chest forward over the bent leg. The loose ends of the red tie follow.",
+      "camera": "Move closer to the challenger’s face, holding the eye line back toward screen left.",
+      "in": "vale-down",
+      "out": "vale-loaded",
+      "events": [
+        {
+          "frame": 19,
+          "kind": "effect",
+          "cue": "A violet trail concentrates around the turn."
+        }
+      ]
+    },
+    {
+      "id": "Vault",
+      "frames": 30,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Vale springs across the gap. Rin drops just below the sweep.",
+      "acting": "Rin folds at the hips and knees. Vale extends above him and descends on the far side of the action line.",
+      "camera": "Wide side view. Show the clear space between boot and head and the full landing.",
+      "in": "vale-loaded",
+      "out": "vale-landed",
+      "events": [
+        {
+          "frame": 17,
+          "kind": "action",
+          "actor": "Rin",
+          "cue": "Duck under the kick. No hit spark."
+        },
+        {
+          "frame": 28,
+          "kind": "contact",
+          "actor": "Vale",
+          "cue": "Landing foot catches the stone."
+        }
+      ]
+    },
+    {
+      "id": "Rise",
+      "frames": 34,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Rin comes up inside the landing and catches Vale with an uppercut.",
+      "acting": "Rin leads with the legs and uncurls his spine. Vale’s jaw lifts, then the sternum follows. Vale recoils into a second low landing.",
+      "camera": "Start close at shoulder level and follow Vale’s head upward. Widen on the recoil.",
+      "in": "vale-landed",
+      "out": "vale-staggered",
+      "events": [
+        {
+          "frame": 12,
+          "kind": "contact",
+          "actor": "Rin",
+          "cue": "The rising fist catches Vale under the jaw."
+        },
+        {
+          "frame": 32,
+          "kind": "contact",
+          "actor": "Vale",
+          "cue": "Vale comes down on the right."
+        }
+      ]
+    },
+    {
+      "id": "Rime",
+      "frames": 33,
+      "cast": [
+        "Rin"
+      ],
+      "beat": "Rin changes tactics and draws a thread of cold between his hands.",
+      "acting": "His fingers stay tight. He pulls his elbows toward his ribs, looks past his wrists and loads the rear hip.",
+      "camera": "Frame the hands against the darker side of the court. Keep the gaze visible above them.",
+      "in": "vale-staggered",
+      "out": "cold-gathered",
+      "events": [
+        {
+          "frame": 22,
+          "kind": "effect",
+          "cue": "Ice fragments orbit the wrists."
+        }
+      ]
+    },
+    {
+      "id": "Torrent",
+      "frames": 26,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Rin opens his stance and sends the gathered cold into Vale’s guard.",
+      "acting": "Both arms drive forward. Vale tries to meet the current with his forearms, but his weight has already shifted backward.",
+      "camera": "Open to a two-shot along the beam. Keep both its origin and its target in view.",
+      "in": "cold-gathered",
+      "out": "frost-spreading",
+      "events": [
+        {
+          "frame": 11,
+          "kind": "contact",
+          "actor": "Rin",
+          "cue": "The freezing stream catches Vale's chest and arms."
+        },
+        {
+          "frame": 11,
+          "kind": "sound",
+          "cue": "Sharp ice crack over a low hiss."
+        }
+      ]
+    },
+    {
+      "id": "Prison",
+      "frames": 23,
+      "cast": [
+        "Vale"
+      ],
+      "beat": "Frost seals Vale in the middle of a defensive breath.",
+      "acting": "His expression tightens. The last movement in his shoulders stops with both fists held up.",
+      "camera": "Close on the raised guard. Hold long enough to see that the whole body is still.",
+      "in": "frost-spreading",
+      "out": "vale-frozen",
+      "events": [
+        {
+          "frame": 7,
+          "kind": "effect",
+          "cue": "Hold the final frozen pose, including the head tie."
+        }
+      ]
+    },
+    {
+      "id": "Approach",
+      "frames": 19,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "Rin crosses the space Vale can no longer defend.",
+      "acting": "A short dip precedes the drive. Rin steps through, loads the striking shoulder and keeps his eyes level.",
+      "camera": "Track the approach from the same side. Let the frozen guard enter the frame before contact.",
+      "in": "vale-frozen",
+      "out": "rin-in-range",
+      "events": [
+        {
+          "frame": 14,
+          "kind": "action",
+          "actor": "Rin",
+          "cue": "Plant behind the last step."
+        }
+      ]
+    },
+    {
+      "id": "Fracture",
+      "frames": 32,
+      "cast": [
+        "Rin",
+        "Vale"
+      ],
+      "beat": "One punch breaks Vale’s frozen form into a fan of ice.",
+      "acting": "Rin rotates hips before shoulders, strikes through the center and holds the follow-through. The shards separate after contact.",
+      "camera": "Stay close for the hit. Pull back as the fragments spread across the paving.",
+      "in": "rin-in-range",
+      "out": "ice-falling",
+      "events": [
+        {
+          "frame": 4,
+          "kind": "contact",
+          "actor": "Rin",
+          "cue": "The fist strikes the frozen torso."
+        },
+        {
+          "frame": 5,
+          "kind": "effect",
+          "cue": "Release fragments from the held body silhouette."
+        },
+        {
+          "frame": 5,
+          "kind": "sound",
+          "cue": "A sharp fracture opens into a long scatter of ice."
+        }
+      ]
+    },
+    {
+      "id": "Sash",
+      "frames": 19,
+      "cast": [],
+      "beat": "The red head tie drops among the bright fragments.",
+      "acting": "The cloth turns once and settles with the last pieces of ice. Hold the empty space above it.",
+      "camera": "Cut to stone level. Let the red cloth stand out against blue ice.",
+      "in": "ice-falling",
+      "out": "tie-down",
+      "events": [
+        {
+          "frame": 8,
+          "kind": "effect",
+          "cue": "Scattered chips fall past the red knot."
+        }
+      ]
+    },
+    {
+      "id": "Victor",
+      "frames": 29,
+      "cast": [
+        "Rin"
+      ],
+      "beat": "Rin lowers his hands. The court goes dark.",
+      "acting": "The last breath softens the shoulders. Rin remains standing and does not advance again.",
+      "camera": "Low three-quarter portrait. Ease toward the face and fade to black.",
+      "in": "tie-down",
+      "out": "black",
+      "events": [
+        {
+          "frame": 26,
+          "kind": "effect",
+          "cue": "Complete the fade."
+        }
+      ]
+    }
+  ]
+}

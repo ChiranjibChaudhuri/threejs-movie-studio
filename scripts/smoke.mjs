@@ -37,11 +37,18 @@ assert.throws(
 );
 execFileSync(
   process.execPath,
-  [createScript, cwd, ...(duel || alpine || portrait || performer || dispatch ? ['--' + variant] : [])],
+  [
+    createScript,
+    cwd,
+    ...(duel || alpine || portrait || performer || dispatch ? ['--' + variant] : []),
+  ],
   { stdio: 'inherit' },
 );
 for (const name of ['LICENSE', 'NOTICES.md']) {
-  assert.deepEqual(readFileSync(join(cwd, name)), readFileSync(new URL('../' + name, import.meta.url)));
+  assert.deepEqual(
+    readFileSync(join(cwd, name)),
+    readFileSync(new URL('../' + name, import.meta.url)),
+  );
 }
 if (portrait) {
   assert.deepEqual(
@@ -52,6 +59,11 @@ if (portrait) {
 const install = ['ci', '--ignore-scripts', '--no-audit', '--no-fund'];
 npm(...install);
 npm('test');
+if (duel) {
+  npm('run', 'script', '--', '--file', 'brief.md');
+  npm('run', 'script:check');
+  assert.ok(existsSync(join(cwd, 'out', 'screenplay.md')));
+}
 run('studio.mjs', 'check');
 const load = (file) => JSON.parse(readFileSync(join(cwd, file), 'utf8'));
 const config = load('film.json');

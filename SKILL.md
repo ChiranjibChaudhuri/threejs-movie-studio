@@ -1,9 +1,9 @@
 ---
 name: threejs-movie-studio
-description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
+description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers prompt-to-screenplay direction, BVH motion capture, natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
 ---
 
-# Three.js Movie Studio 5.1
+# Three.js Movie Studio 5.2
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -19,6 +19,12 @@ Inspect the brief, available source material, existing project and prior decisio
 For revisions, keep accepted decisions and unrelated shots intact. A request to change one camera needs no new creative interview.
 
 For a critique, inspect the supplied video yourself. Start at the review steps below. Use source and measurements to investigate what the viewer sees. Leave the film intact when the user asks only for a review or a skill change.
+
+## Turn a brief into a script
+
+For a story brief, use the [Scripter prompt](assets/studio/SCRIPTER.md) yourself before building the scene. Apply the director's latest corrections. Match the requested genre through the characters' actions, costume and staging. Set appearance and exclusions explicitly. Do not carry props or wardrobe over from an unrelated template. Preserve the supplied script when the request concerns only rendering or another technical change.
+
+For a new edit, write the script first, budget its frame counts and build the matching shot list. For an existing edit, preserve the locked shot IDs and durations unless the director requests a recut. Write `screenplay.json` in the project and run `npm run script:check`. Review the resulting screenplay and translate the acting and event notes into real rig, camera and sound cues. For the full movie, pass `--notes out/script-cues.json` to `review.mjs` and compare each cue to its neighboring frames. The checker does not animate these cues. See [the worked example](assets/duel/screenplay.json). A request for a prompt alone should receive a self-contained prompt.
 
 ## Choose the workflow and starter
 
@@ -37,7 +43,7 @@ Always apply [Detail review](references/detail-review.md) before delivery, scale
 
 ## Direct the performer and look
 
-For full-body human action, use [Human movement and detail](references/human-motion.md). Start with `"human": { "motion": "natural", "detail": "high" }` in the film or shot for finished human close-ups and action. Use draft geometry for quick movement tests. Apply these controls in the duel, hiker and portrait starters. For imported rigs, wire the clip and plant helpers to the actual skeleton. Set the support foot, weight transfer and recovery first. Inspect floor contact, wrist turns, silhouette and frame-to-frame continuity before spending more polygons on a shot.
+For a martial-arts duel, start with the unarmored `martial` costume. Keep the heads and lead hands visible. Choose armor only when it fits the brief. For full-body human action, use [Human movement and detail](references/human-motion.md). Start with `"human": { "motion": "natural", "detail": "high" }` in the film or shot for finished human close-ups and action. Use draft geometry for quick movement tests. Apply these controls in the duel, hiker and portrait starters. For imported rigs, wire the clip and plant helpers to the actual skeleton. Set the support foot, weight transfer and recovery first. Inspect floor contact, wrist turns, silhouette and frame-to-frame continuity before spending more polygons on a shot.
 
 For character acting, close-ups, realistic materials or image-guided development, follow [Faces, references and light](references/performance.md). Match the requested style. For human leads, start with an expressive rig and inspect neutral, profile, blink and the hardest transition at the intended lens. Keep simplified characters expressive in their own visual language.
 

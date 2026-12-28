@@ -1,5 +1,5 @@
 {
-  "title": "Crown of Rime",
+  "title": "Ember and Tide",
   "fps": 24,
   "width": 1920,
   "height": 1080,
@@ -8,35 +8,35 @@
     {
       "offset": 0,
       "id": "Vow",
-      "beat": "The ivory sentinel raises her guard.",
+      "beat": "The tide fighter raises his guard.",
       "frames": 25,
       "stage": "duel"
     },
     {
       "offset": 25,
       "id": "Terrace",
-      "beat": "A figure in black draws low and springs.",
+      "beat": "A figure in red draws low and springs.",
       "frames": 25,
       "stage": "duel"
     },
     {
       "offset": 50,
       "id": "Parry",
-      "beat": "She catches the gauntlet and returns a short body blow.",
+      "beat": "He catches a jab and returns a short body blow.",
       "frames": 41,
       "stage": "duel"
     },
     {
       "offset": 91,
       "id": "Hook",
-      "beat": "The horned knight knocks her guard aside.",
+      "beat": "The challenger knocks his guard aside.",
       "frames": 22,
       "stage": "duel"
     },
     {
       "offset": 113,
       "id": "Counter",
-      "beat": "Her high kick sends him skidding across the ring.",
+      "beat": "A high kick sends the challenger skidding across the ring.",
       "frames": 45,
       "stage": "duel"
     },
@@ -50,21 +50,21 @@
     {
       "offset": 187,
       "id": "Vault",
-      "beat": "She folds low beneath his flying kick.",
+      "beat": "He folds low beneath his flying kick.",
       "frames": 30,
       "stage": "duel"
     },
     {
       "offset": 217,
       "id": "Rise",
-      "beat": "He turns into her rising fist.",
+      "beat": "An uppercut catches the challenger on his return.",
       "frames": 34,
       "stage": "duel"
     },
     {
       "offset": 251,
       "id": "Rime",
-      "beat": "Frost gathers between her palms.",
+      "beat": "Frost gathers between his palms.",
       "frames": 33,
       "stage": "duel"
     },
@@ -78,14 +78,14 @@
     {
       "offset": 310,
       "id": "Prison",
-      "beat": "The dark knight freezes solid.",
+      "beat": "The challenger freezes solid.",
       "frames": 23,
       "stage": "duel"
     },
     {
       "offset": 333,
       "id": "Approach",
-      "beat": "She closes the gap.",
+      "beat": "He closes the gap.",
       "frames": 19,
       "stage": "duel"
     },
@@ -98,8 +98,8 @@
     },
     {
       "offset": 384,
-      "id": "Crown",
-      "beat": "The empty crown falls at her feet.",
+      "id": "Sash",
+      "beat": "A crimson head tie falls among the fragments.",
       "frames": 19,
       "stage": "duel"
     },
@@ -114,6 +114,8 @@
   "audio": [],
   "human": {
     "detail": "high",
-    "motion": "natural"
+    "motion": "natural",
+    "costume": "martial",
+    "capture": "media/boxing.bvh"
   }
 }

@@ -10,9 +10,11 @@ function validateHuman(settings) {
     settings &&
       typeof settings === 'object' &&
       !Array.isArray(settings) &&
-      Object.keys(settings).every((k) => k === 'detail' || k === 'motion'),
-    'Expected human.detail and/or human.motion',
+      Object.keys(settings).every((k) => k === 'detail' || k === 'motion' || k === 'capture' || k === 'costume'),
+    'Expected human.detail, human.motion, human.capture or human.costume',
   );
+  if (settings.costume !== undefined) need(['armor','martial'].includes(settings.costume),'Invalid human.costume');
+  if (settings.capture !== undefined) need(settings.capture===false || (typeof settings.capture==='string' && /^media\/[a-z0-9_-]+\.bvh$/i.test(settings.capture)),'Invalid human.capture');
   if (settings.detail !== undefined)
     need(['draft', 'standard', 'high'].includes(settings.detail), 'Invalid human.detail');
   if (settings.motion !== undefined)

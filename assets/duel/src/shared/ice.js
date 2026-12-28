@@ -26,14 +26,14 @@ import {
   cloud,
 } from './art.js';
 import { perform } from './performance-ice.js';
-const clash = [
+export const clash = [
   [58, -0.622, 1.492, 0.089, 0, 1],
   [78, -0.119, 1.218, 0.063, 1, 0.78],
-  [95, -0.757, 1.487, 0.116, 0, 1.12],
+  [95, -0.705, 1.501, 0.116, 0, 1.12],
   [125, 0.005, 1.319, -0.068, 1, 1.3],
   [148, 1.94, 0.179, 0.083, 0, 0.67],
   [215, -0.372, 0.144, -0.27, 0, 0.54],
-  [229, 0.006, 1.502, 0.106, 1, 1.31],
+  [229, -0.077, 1.428, 0.074, 1, 1.14],
   [249, 1.341, 0.121, -0.08, 0, 0.6],
   [295, 1.124, 1.189, 0.104, 1, 0.75],
   [356, 1.346, 1.267, 0.063, 1, 1.75],
@@ -89,6 +89,26 @@ function drift(t, y0, v, g, restitution) {
   }
   return [0, run, 0];
 }
+function fallenSash(scene) {
+  const o = group(scene),
+    cloth = metal(0xa01920, 0.02, 0.66, { side: T.DoubleSide });
+  const coil = loop(o, cloth, 0, 0.012, 0, 0.117, 0.024, 0, 1.31);
+  coil.scale.x = 0.88;
+  for (let j = 0; j < 2; j++)
+    wire(
+      o,
+      cloth,
+      [
+        [0.092, 0.012, 0.011],
+        [0.131, 0.023, 0.08 * j],
+        [0.178, 0.016, 0.056 - 0.133 * j],
+        [0.284, 0.007, 0.03 - 0.149 * j],
+      ],
+      0.017,
+    );
+  orb(o, cloth, 0.117, 0.024, 0, 0.06, 0.039, 0.044);
+  return fuse(o);
+}
 function crown(scene) {
   let o = group(scene);
   const bronze = metal(0xd29355, 0.81, 0.261),
@@ -109,7 +129,7 @@ function crown(scene) {
   }
   return fuse(o);
 }
-export function effects(scene, target, motion) {
+export function effects(scene, target, motion, martial = false) {
   const random = rng(37575),
     R = () => random() - 0.5;
   const lightning = flat(new T.Color(2.54, 5.1, 8)),
@@ -192,12 +212,12 @@ export function effects(scene, target, motion) {
     if (!o.isMesh || o.material.transparent) return;
     const pos = o.geometry.attributes.position;
     for (let i = 0; i < pos.count; i += 19) {
-      const p = V().fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      const p = o.getVertexPosition(i, V()).applyMatrix4(o.matrixWorld);
       if (p.y > 0.018 && p.y < 2.17) anchors.push(p);
     }
   });
   let snow = group(scene),
-    crowning = crown(scene),
+    crowning = martial ? fallenSash(scene) : crown(scene),
     shadowCrown = shadow(scene);
   const small = new T.OctahedronGeometry(1, 0);
   const n = 870,
@@ -298,19 +318,23 @@ export function effects(scene, target, motion) {
         pulse = v;
         boom.position.copy(root.position).add(V(0, 0.042, 0.45));
         boom.color.setHex(color);
-        boom.intensity = 3.04 * sz * v;
+        boom.intensity = (at === 356 ? 0.51 : 1.35) * sz * v;
       }
-      heat = Math.max(heat, v * sz * 0.109);
-      back.material.opacity = 1.67 * v;
-      white.material.opacity = 2.4 * v;
+      // Keep the face and limb visible. Ground contacts scatter grit without a flare.
+      const ground = at === 148 || at === 215 || at === 249;
+      const energy = ground ? 0 : v * (0.4 + 0.6 * ramp(0, 0.038, t));
+      heat = Math.max(heat, energy * sz * 0.021);
+      back.material.opacity = 0.57 * energy;
+      white.material.opacity = 0.43 * energy;
       ring.scale.setScalar(t * 5.8 + 0.198);
-      ring.visible = t < 0.18;
+      ring.visible = t > 0.02 && t < 0.16 && at >= 295;
       for (let i = 0; i < sparks.length; i++) {
         let [an, z, speed, l, b] = sparks[i],
           x = Math.cos(an) * speed,
           y = Math.sin(an) * speed;
         let size = (0.004 + b * 0.012) * clamp(1 - t / (0.169 + l * 0.514));
-        let d = t + 0.012;
+        size *= (ground ? 0.34 : at === 356 ? 0.68 : 0.49) * (0.33 + 0.67 * ramp(0, 0.031, t));
+        let d = t + 0.013;
         set(
           splinters,
           i,
@@ -479,12 +503,12 @@ export function effects(scene, target, motion) {
     wake.scale.setScalar(0.25 + t * 9.73);
     flash.visible = f >= 295 && f < 386;
     flash.material.opacity = after
-      ? 1.13 * Math.exp(-7.1 * t)
+      ? 0.54 * Math.exp(-7.1 * t)
       : frozen * (0.107 + 0.061 * Math.sin(f * 0.41));
     if (after) {
       point.position.set(1.41, 1.087, 0.436);
       point.intensity = 4.08 * Math.exp(-t * 2.94);
-      heat += 0.246 * Math.exp(-t * 17);
+      heat += 0.065 * Math.exp(-t * 17);
     }
     if (snow.visible) {
       frost.visible = !after;
