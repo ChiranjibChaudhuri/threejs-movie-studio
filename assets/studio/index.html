@@ -59,6 +59,23 @@
         width: auto;
         height: auto;
       }
+      #gfx,
+      #guides,
+      #refOverlay {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        pointer-events: none;
+        object-fit: contain;
+      }
+      #refOverlay {
+        opacity: 0.5;
+        display: none;
+      }
+      #guides {
+        display: none;
+      }
       #sub {
         position: absolute;
         bottom: 7%;
@@ -72,13 +89,14 @@
       nav {
         margin: 18px 0;
       }
-      input {
+      input[type='range'] {
         flex: 1;
         accent-color: #eabe70;
         cursor: pointer;
       }
       button,
-      select {
+      select,
+      label.btn {
         background: #182331;
         border: 1px solid #304352;
         color: inherit;
@@ -87,14 +105,35 @@
         font: inherit;
         cursor: pointer;
       }
-      button:first-child {
+      #play {
         background: #f7c97b;
         color: #201e1a;
         width: 84px;
       }
       button:hover,
-      select:hover {
+      select:hover,
+      label.btn:hover {
         border-color: #f7c97b;
+      }
+      .hud {
+        margin-top: 10px;
+        display: flex;
+        flex-wrap: wrap;
+        gap: 10px;
+        align-items: center;
+        font-size: 13px;
+      }
+      .hud button,
+      .hud select,
+      .hud label.btn {
+        padding: 6px 10px;
+        font-size: 13px;
+      }
+      .hud input[type='range'] {
+        max-width: 120px;
+      }
+      #refFile {
+        display: none;
       }
       #beat {
         font: italic 17px Georgia;
@@ -123,7 +162,19 @@
         <output id="info"></output>
       </header>
       <figure>
-        <canvas></canvas>
+        <canvas id="view"></canvas>
+        <canvas id="gfx"></canvas>
+        <img id="refOverlay" alt="" />
+        <svg id="guides" viewBox="0 0 100 100" preserveAspectRatio="none">
+          <g stroke="rgba(255,212,130,0.45)" stroke-width="0.2" fill="none">
+            <line x1="33.333" y1="0" x2="33.333" y2="100" />
+            <line x1="66.666" y1="0" x2="66.666" y2="100" />
+            <line x1="0" y1="33.333" x2="100" y2="33.333" />
+            <line x1="0" y1="66.666" x2="100" y2="66.666" />
+            <rect x="5" y="5" width="90" height="90" stroke-dasharray="1.5 1.5" />
+            <rect x="10" y="10" width="80" height="80" stroke="rgba(160,210,255,0.45)" stroke-dasharray="1 1" />
+          </g>
+        </svg>
         <div id="sub"></div>
       </figure>
       <nav>
@@ -137,6 +188,21 @@
         <select id="shot" aria-label="Jump to shot"></select
         ><span id="beat"></span>
       </footer>
+      <div class="hud" id="hud" hidden>
+        <button id="toggleGuides" type="button" aria-pressed="false">Guides</button>
+        <button id="toggleOrbit" type="button" aria-pressed="false">Orbit</button>
+        <select id="shading" aria-label="Shading mode">
+          <option value="beauty">Beauty</option>
+          <option value="clay">Clay</option>
+          <option value="wireframe">Wireframe</option>
+          <option value="unlit">Unlit</option>
+        </select>
+        <label class="btn" for="refFile">Ref wipe</label>
+        <input type="file" id="refFile" accept="image/*" />
+        <input type="range" id="refWipe" min="0" max="100" value="50" hidden aria-label="Reference wipe" />
+        <button id="copyCam" type="button">Copy cam</button>
+        <output id="stats"></output>
+      </div>
       <div id="error" role="alert"></div>
     </main>
     <script type="module" src="/src/player.js"></script>

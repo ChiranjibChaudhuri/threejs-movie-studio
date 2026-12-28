@@ -111,6 +111,8 @@ export function sunLight(day) {
   return key;
 }
 export async function outdoorLight(renderer, scene, day, dome) {
+  const prevToneMapping = renderer.toneMapping;
+  const prevExposure = renderer.toneMappingExposure;
   renderer.toneMapping = T.AgXToneMapping;
   renderer.toneMappingExposure = day.exposure;
   const sky = new T.Scene();
@@ -119,6 +121,10 @@ export async function outdoorLight(renderer, scene, day, dome) {
   let env;
   try {
     env = generator.fromScene(sky, 0, 0.1, 680);
+  } catch (err) {
+    renderer.toneMapping = prevToneMapping;
+    renderer.toneMappingExposure = prevExposure;
+    throw err;
   } finally {
     generator.dispose();
   }
@@ -127,27 +133,35 @@ export async function outdoorLight(renderer, scene, day, dome) {
   scene.fog = new T.Fog(0x92b1d8, 12, (1 / Math.max(0.00001, day.haze)) * 2.36);
 
   if (day.probes) {
-    const { LightProbeGridWebGL } = await import('three/addons/lighting/LightProbeGridWebGL.js');
-    // Bake only permanent surfaces. Moving feet, wind and falling petals must not leave ghosts.
-    const hide = [];
-    scene.traverse((o) => {
-      if (
-        o.isMesh &&
-        o.visible &&
-        (o.userData.mobile || o.material.userData.bend || o.userData.animated)
-      ) {
-        o.visible = false;
-        hide.push(o);
-      }
-    });
-    const grid = new LightProbeGridWebGL(13, 3.6, 4, 5, 2, 2);
-    grid.position.set(3.8, 1.83, 0);
-    grid.intensity = 0.53;
-    scene.add(grid);
     try {
-      grid.bake(renderer, scene, { cubemapSize: 16, bounces: 1 });
-    } finally {
-      hide.forEach((o) => (o.visible = true));
+      const { LightProbeGridWebGL } = await import('three/addons/lighting/LightProbeGridWebGL.js');
+      // Bake only permanent surfaces. Moving feet, wind and falling petals must not leave ghosts.
+      const hide = [];
+      scene.traverse((o) => {
+        if (
+          o.isMesh &&
+          o.visible &&
+          (o.userData.mobile || o.material.userData.bend || o.userData.animated)
+        ) {
+          o.visible = false;
+          hide.push(o);
+        }
+      });
+      const grid = new LightProbeGridWebGL(13, 3.6, 4, 5, 2, 2);
+      grid.position.set(3.8, 1.83, 0);
+      grid.intensity = 0.53;
+      scene.add(grid);
+      try {
+        grid.bake(renderer, scene, { cubemapSize: 16, bounces: 1 });
+      } finally {
+        hide.forEach((o) => (o.visible = true));
+      }
+    } catch (err) {
+      scene.environment = null;
+      env.dispose();
+      renderer.toneMapping = prevToneMapping;
+      renderer.toneMappingExposure = prevExposure;
+      throw err;
     }
   }
   return () => {
@@ -156,5 +170,7 @@ export async function outdoorLight(renderer, scene, day, dome) {
     scene.traverse((o) => {
       if (o.isLightProbeGrid) o.dispose?.();
     });
+    renderer.toneMapping = prevToneMapping;
+    renderer.toneMappingExposure = prevExposure;
   };
 }

@@ -1,6 +1,21 @@
-import { readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
+import { createReadStream, existsSync, readdirSync, statSync, readFileSync, writeFileSync, renameSync, mkdirSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { join } from 'node:path';
+
+export async function hashFiles(names) {
+  const hash = createHash('sha256');
+  async function add(path) {
+    if (!existsSync(path)) return;
+    if (statSync(path).isDirectory()) {
+      for (const f of readdirSync(path).sort()) await add(path + '/' + f);
+    } else {
+      hash.update(path + '\0');
+      for await (const chunk of createReadStream(path)) hash.update(chunk);
+    }
+  }
+  for (const f of names) await add(f);
+  return hash.digest('hex');
+}
 
 const digest = (bytes) => createHash('sha256').update(bytes).digest('hex');
 function atomic(file, bytes) {

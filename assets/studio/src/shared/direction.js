@@ -1,5 +1,7 @@
 import { faceTrack } from './performance.js';
+import { motionTrack } from './human-motion.js';
 import { pose } from './motion.js';
+import { gradeSettings } from './post.js';
 
 const finite = Number.isFinite;
 function bounded(v, lo, hi, name) {
@@ -23,7 +25,7 @@ export function lensSettings({
   return { samples, shutter, aperture, focus, skinRadius };
 }
 
-export function bodyTrack(keys, breathing = {}) {
+export function bodyTrack(keys, breathing = {}, motion = 'authored') {
   if (!Array.isArray(keys) || !keys.length) throw Error('Missing body keys');
   keys.forEach((row, i) => {
     if (!Array.isArray(row) || row.length !== 5 || !row.every(finite) || (i && row[0] <= keys[i - 1][0]))
@@ -35,8 +37,9 @@ export function bodyTrack(keys, breathing = {}) {
   bounded(amplitude, 0, 0.1, 'breathing.amplitude');
   bounded(period, 0.25, 60, 'breathing.period');
   if (!finite(phase)) throw Error('Invalid breathing.phase');
+  const sample = motion === 'natural' && keys.length > 1 ? motionTrack(keys) : (t) => pose(keys, t);
   return (t) => {
-    const state = pose(keys, t);
+    const state = sample(t);
     const a = (t * 2 * Math.PI) / period + phase;
     state[3] += amplitude * (Math.sin(a) + 0.16 * Math.sin(2 * a - 0.8));
     return state;
@@ -46,9 +49,31 @@ export function bodyTrack(keys, breathing = {}) {
 export function validateShot(shot) {
   try {
     lensSettings(shot.lens);
+    if (shot.grade !== undefined) gradeSettings(shot.grade);
+    if (shot.fadeIn !== undefined) {
+      if (!Number.isSafeInteger(shot.fadeIn) || shot.fadeIn < 0)
+        throw Error('fadeIn must be a non-negative integer frame count');
+    }
+    if (shot.fadeOut !== undefined) {
+      if (!Number.isSafeInteger(shot.fadeOut) || shot.fadeOut < 0)
+        throw Error('fadeOut must be a non-negative integer frame count');
+    }
+    if ((shot.fadeIn ?? 0) + (shot.fadeOut ?? 0) > shot.frames)
+      throw Error('fadeIn + fadeOut exceeds shot frames');
+    if (shot.transition !== undefined) {
+      const tr = shot.transition;
+      if (
+        !tr ||
+        typeof tr !== 'object' ||
+        !['dissolve', 'fadeblack'].includes(tr.type) ||
+        !Number.isSafeInteger(tr.frames) ||
+        tr.frames < 1
+      )
+        throw Error('transition requires { type: "dissolve"|"fadeblack", frames: >=1 }');
+    }
     if (shot.performance !== undefined || shot.stage === 'portrait') faceTrack(shot.performance);
     if (shot.stage === 'portrait') {
-      bodyTrack(shot.body, shot.breathing);
+      bodyTrack(shot.body, shot.breathing, shot.human?.motion);
       const {
         key = 1,
         fill = 1,

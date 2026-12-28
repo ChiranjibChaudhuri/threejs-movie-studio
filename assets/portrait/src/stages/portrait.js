@@ -72,7 +72,7 @@ function windowLights(scene, seed) {
   }
 }
 
-export async function setup({ renderer, width, height, seed, lighting = {}, shape }, trace = false) {
+export async function setup({ renderer, width, height, seed, lighting = {}, shape, shot }, trace = false) {
   const {
     matched = false,
     key: keyGain = 1,
@@ -84,7 +84,7 @@ export async function setup({ renderer, width, height, seed, lighting = {}, shap
   } = lighting;
   const scene = new T.Scene(),
     camera = new T.PerspectiveCamera(20, width / height, 0.035, 8);
-  const actor = await rowan(renderer, seed, undefined, shape);
+  const actor = await rowan(renderer, seed, undefined, shape, shot?.human?.detail);
   scene.add(actor.root);
   let disposeLight;
   if (trace || matched) {
@@ -143,7 +143,7 @@ export async function setup({ renderer, width, height, seed, lighting = {}, shap
     if (!tracks.has(shot))
       tracks.set(shot, {
         face: portraitTrack(shot.performance),
-        body: bodyTrack(shot.body, shot.breathing),
+        body: bodyTrack(shot.body, shot.breathing, shot.human?.motion),
       });
     const track = tracks.get(shot);
     actor.act(track.face(time), track.body(time));
@@ -164,6 +164,8 @@ export async function build(options) {
   const { scene, camera, direct, disposeLight } = await setup(options, false);
   const exposure = cinema(options.renderer, scene, camera, direct);
   return {
+    scene,
+    camera,
     draw: exposure.draw,
     dispose() {
       exposure.dispose();

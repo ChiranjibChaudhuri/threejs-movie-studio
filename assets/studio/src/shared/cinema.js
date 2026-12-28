@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { exposureSamples, lensSettings } from './direction.js';
 import { diffusionPass } from './diffusion.js';
+import { gradeSettings, postProcessor, parseCubeLut, lutTexture } from './post.js';
 
 // An off-axis thin lens. A point on the focus plane stays at the same pixel.
 export function shiftLens(camera, { dx, dy, focus }) {
@@ -12,6 +13,14 @@ export function shiftLens(camera, { dx, dy, focus }) {
   camera.projectionMatrixInverse.copy(camera.projectionMatrix).invert();
 }
 
+function shotFade(shot, frame) {
+  let alpha = 1;
+  if (shot.fadeIn > 0 && frame < shot.fadeIn) alpha = Math.min(alpha, (frame + 0.5) / shot.fadeIn);
+  if (shot.fadeOut > 0 && frame >= shot.frames - shot.fadeOut)
+    alpha = Math.min(alpha, (shot.frames - frame - 0.5) / shot.fadeOut);
+  return Math.max(0, Math.min(1, alpha));
+}
+
 // Keep samples linear and transform to the display once after averaging.
 // The stage must set the absolute camera pose and actor state on every evaluation.
 export function cinema(renderer, scene, camera, direct) {
@@ -21,7 +30,19 @@ export function cinema(renderer, scene, camera, direct) {
     quad,
     ortho,
     diffusion,
+    post,
+    depthTex,
     linearReady = false;
+  const lutCache = new Map();
+  async function loadLut(url) {
+    if (!url) return null;
+    if (!lutCache.has(url)) {
+      const res = await fetch(url);
+      if (!res.ok) throw Error('Failed to load LUT ' + url);
+      lutCache.set(url, lutTexture(parseCubeLut(await res.text())));
+    }
+    return lutCache.get(url);
+  }
   const uniforms = { picture: { value: null }, weight: { value: 1 } };
   function init() {
     if (
@@ -57,6 +78,19 @@ export function cinema(renderer, scene, camera, direct) {
     quad.frustumCulled = false;
     screen.add(quad);
   }
+  function ensureDepth() {
+    if (depthTex) return depthTex;
+    depthTex = new T.DepthTexture(frame.width, frame.height);
+    depthTex.type = T.UnsignedIntType;
+    frame.dispose();
+    // DepthTexture sampling requires a non-MSAA render target in WebGL2.
+    frame = new T.WebGLRenderTarget(frame.width, frame.height, {
+      type: T.HalfFloatType,
+      depthTexture: depthTex,
+      samples: 0,
+    });
+    return depthTex;
+  }
   return {
     async linear() {
       if (!linearReady)
@@ -64,18 +98,25 @@ export function cinema(renderer, scene, camera, direct) {
       const { EXRExporter } = await import('three/addons/exporters/EXRExporter.js');
       return new EXRExporter().parse(renderer, sum);
     },
-    draw(timing) {
+    async draw(timing) {
       linearReady = false;
       const lens = lensSettings(timing.shot.lens);
-      if (lens.samples === 1 && !lens.skinRadius) {
+      const grade = gradeSettings(timing.shot.grade);
+      const fadeAlpha = shotFade(timing.shot, timing.frame ?? 0);
+      const needsPost = grade.active || fadeAlpha < 1;
+      if (lens.samples === 1 && !lens.skinRadius && !needsPost) {
         direct(timing);
         renderer.render(scene, camera);
         return;
       }
       if (!frame) init();
+      if (grade.needsDepth) ensureDepth();
+      const activeLut = grade.lut ? await loadLut(grade.lut.url) : null;
       frame.texture.userData.skinDepth = !!lens.skinRadius;
       if (lens.skinRadius && !diffusion)
         diffusion = diffusionPass(frame.width, frame.height, quad.userData.passes[0].vertexShader);
+      if (needsPost && !post)
+        post = postProcessor(frame.width, frame.height, quad.userData.passes[0].vertexShader);
       const previous = renderer.getRenderTarget(),
         auto = renderer.autoClear;
       const color = renderer.getClearColor(new T.Color()),
@@ -107,13 +148,33 @@ export function cinema(renderer, scene, camera, direct) {
           renderer.setRenderTarget(sum);
           renderer.render(screen, ortho);
         }
-        renderer.setRenderTarget(previous);
-        renderer.autoClear = true;
-        uniforms.picture.value = sum.texture;
-        uniforms.weight.value = 1;
         linearReady = true;
-        quad.material = quad.userData.passes[1];
-        renderer.render(screen, ortho);
+        if (needsPost) {
+          post.apply(
+            renderer,
+            screen,
+            quad,
+            ortho,
+            sum.texture,
+            depthTex,
+            camera,
+            grade,
+            fadeAlpha,
+            (timing.shot.offset ?? 0) + (timing.frame ?? 0),
+            activeLut,
+          );
+          if (previous) {
+            renderer.setRenderTarget(previous);
+            renderer.render(screen, ortho);
+          }
+        } else {
+          renderer.setRenderTarget(previous);
+          renderer.autoClear = true;
+          uniforms.picture.value = sum.texture;
+          uniforms.weight.value = 1;
+          quad.material = quad.userData.passes[1];
+          renderer.render(screen, ortho);
+        }
       } finally {
         camera.projectionMatrix.copy(buffer);
         camera.projectionMatrixInverse.copy(buffer).invert();
@@ -125,7 +186,11 @@ export function cinema(renderer, scene, camera, direct) {
     dispose() {
       if (!frame) return;
       frame.dispose();
+      depthTex?.dispose();
       diffusion?.dispose();
+      post?.dispose();
+      for (const t of lutCache.values()) t.dispose();
+      lutCache.clear();
       sum.dispose();
       quad.geometry.dispose();
       quad.userData.passes.forEach((m) => m.dispose());

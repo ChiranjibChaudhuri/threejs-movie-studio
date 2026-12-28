@@ -279,6 +279,8 @@ export async function build(options) {
   const { scene, camera, direct, disposeLight } = await setup(options, false);
   const exposure = cinema(renderer, scene, camera, direct);
   return {
+    scene,
+    camera,
     draw: exposure.draw,
     dispose() {
       exposure.dispose();

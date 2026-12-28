@@ -1,6 +1,6 @@
 {
   "name": "threejs-film",
-  "version": "5.0.0",
+  "version": "5.1.0",
   "type": "module",
   "private": true,
   "engines": {
@@ -8,6 +8,7 @@
   },
   "scripts": {
     "check": "node studio.mjs check",
+    "bake": "node bake.mjs",
     "gpu": "node studio.mjs gpu",
     "preview": "node studio.mjs preview",
     "boards": "node studio.mjs boards",
@@ -16,7 +17,7 @@
     "cycles": "node cycles/render.mjs",
     "trace": "node studio.mjs trace",
     "review": "node review.mjs",
-    "test": "node --test test.mjs performance.test.mjs studio.test.mjs daylight.test.mjs"
+    "test": "node --test test.mjs performance.test.mjs studio.test.mjs daylight.test.mjs engine.test.mjs human.test.mjs"
   },
   "dependencies": {
     "@dimforge/rapier3d-compat": "0.19.3",

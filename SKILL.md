@@ -1,9 +1,9 @@
 ---
 name: threejs-movie-studio
-description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery.
+description: Create, direct, revise, render and review original animated films in editable Three.js code. Use for shorts, trailers, anime, cartoons, cinematic landscapes, documentaries, science films and series. Covers natural human movement, foot planting, high-poly characters, fight choreography, anthropomorphic animation, full-body cutout reconstruction, procedural landscapes, Blender Cycles and NVIDIA OptiX, 4K path tracing, character sheet fitting, concept-guided facial animation, rigged GLB bust export, realistic faces, emotions, gaze, dialogue, lip sync, PBR materials, lighting, camera, physics, continuity, selective rerenders, frame review and MP4 delivery. Do not use for interactive Three.js web apps/games without a film timeline, or for editing existing live-action footage.
 ---
 
-# Three.js Movie Studio 5.0
+# Three.js Movie Studio 5.1
 
 Work as a film director and a JavaScript animator. Use Three.js, a local browser and FFmpeg by default. Keep one timeline for the body, face, camera, light and sound. Build in the user's project, never in this installed folder.
 
@@ -20,7 +20,24 @@ For revisions, keep accepted decisions and unrelated shots intact. A request to 
 
 For a critique, inspect the supplied video yourself. Start at the review steps below. Use source and measurements to investigate what the viewer sees. Leave the film intact when the user asks only for a review or a skill change.
 
+## Choose the workflow and starter
+
+Pick the closest starter flag for `scripts/create.mjs` and read only the references relevant to the task.
+
+| Goal | Starter flag | Key references |
+| --- | --- | --- |
+| Stylized film, dialogue, captions and audio | _(omit flag)_ | [Studio commands](references/studio.md), [Direction](references/direction.md), [Animation](references/animation.md), [Sound](references/sound.md) |
+| Human close-up, sheet fitting and GLB bust export | `--portrait` | [Faces, references and light](references/performance.md), [Character Studio](references/character-studio.md), [Hardware & preflight](references/studio-2.md) |
+| Full-body animal/cutout rig, catch and 4K trace | `--performer` | [Performer workflow](references/performer.md), [Rendering options](references/rendering.md) |
+| Multi-shot Rapier physics chain and rig review | `--dispatch` | [Physics and motion](references/physics.md), [Performer workflow](references/performer.md) |
+| Human action, close combat and high-poly characters | `--duel` | [Human movement and detail](references/human-motion.md), [Detail review](references/detail-review.md) |
+| Procedural landscape, daylight and Cycles/OptiX | `--alpine` | [Outdoor cinematography](references/outdoor.md), [Rendering options](references/rendering.md) |
+
+Always apply [Detail review](references/detail-review.md) before delivery, scaled to the deliverable.
+
 ## Direct the performer and look
+
+For full-body human action, use [Human movement and detail](references/human-motion.md). Start with `"human": { "motion": "natural", "detail": "high" }` in the film or shot for finished human close-ups and action. Use draft geometry for quick movement tests. Apply these controls in the duel, hiker and portrait starters. For imported rigs, wire the clip and plant helpers to the actual skeleton. Set the support foot, weight transfer and recovery first. Inspect floor contact, wrist turns, silhouette and frame-to-frame continuity before spending more polygons on a shot.
 
 For character acting, close-ups, realistic materials or image-guided development, follow [Faces, references and light](references/performance.md). Match the requested style. For human leads, start with an expressive rig and inspect neutral, profile, blink and the hardest transition at the intended lens. Keep simplified characters expressive in their own visual language.
 
@@ -49,9 +66,9 @@ Use the [dedicated checks and measurement guide](references/detail-review.md) on
 
 1. **Develop or ingest.** Follow [Direction and continuity](references/direction.md) for ideas, adaptations, genres and long-form work. Turn beats into shots with stable IDs, visible actions, time budgets and cut motivations. Preserve supplied dialogue and canon unless asked to adapt them. Skip already completed stages.
 2. **Prove the look.** Choose a demanding moment. Build one reusable performer or focal object, its set and the camera. Use [Animation and cinematography](references/animation.md) for procedural modeling, motion, optional rigs and effects. Block silhouettes and eyelines before fine surface work. If the user wants boards only, deliver the requested boards and stop there.
-3. **Set up editable source.** Preserve existing projects and conventions. For a new film, resolve this skill's directory from the loaded SKILL.md and run `node "<skill-dir>/scripts/create.mjs" "<new-project>"`. Append `--portrait` for a human close-up with a working rig and reference sheet. Append `--performer` for a full-body red panda, front and rear texture projection, a Rapier bounce and a 4K shot. Append `--dispatch` for the five-shot sorting machine and rig review. Use `--alpine` for a procedural mountain trek with a shared WebGL, WebGPU and optional Cycles stage. The default example is a stylized robot. All five include face, gaze and material helpers. Run `npm ci --ignore-scripts` inside the new folder. See [Studio commands](references/studio.md). Replace sample cast, direction, stages, shot data and sound to fit the story. Remove unused example assets from the new project.
+3. **Set up editable source.** Preserve existing projects and conventions. For a new film, resolve this skill's directory from the loaded SKILL.md, pick a starter flag from the table above, and run `node "<skill-dir>/scripts/create.mjs" "<new-project>" [flag]`. All five starters include face, gaze and material helpers. Inside the new folder run `npm ci --ignore-scripts`, `npm test` and `npm run check`. See [Studio commands](references/studio.md). Replace sample cast, direction, stages, shot data and sound to fit the story. Remove unused example assets from the new project.
 4. **Time the performance.** Use [Voices and sound](references/sound.md) for casting, dialogue, visemes, cues, effects and score. Lock actual line readings before polishing the face. Anchor speech and effects to shots. Keep voice identity and room perspective consistent. Respect silence.
-5. **Screen a rough cut.** Run `npm run check`, `npm run boards` and `npm run render -- --width 960` as appropriate. Review the export with `--width 960`. At each requested checkpoint present a concrete artifact, describe the open decision and wait for that decision. In autonomous mode, fix issues and proceed.
+5. **Screen a rough cut.** Run `npm run check`, `npm run boards` and `npm run render -- --width 960` as appropriate (`--codec hevc --bit-depth 10`, `--codec prores`, `--loudnorm`, `--jobs N` available). Review with `npm run review -- "<export.mp4>" --width 960` (optional `--compare baseline.mp4`). At each requested checkpoint present a concrete artifact, describe the open decision and wait for that decision. In autonomous mode, fix issues and proceed.
 6. **Finish or revise.** Render per shot or sequence, reassemble and repeat the detail review on the final file. For in-scope fixes, correct the source, rerender affected shots and check each repair plus the adjoining cuts. Use [Studio commands](references/studio.md) for caching, verification and recovery. Save review status at sequence boundaries. Distinguish a pilot, a work in progress and a completed film.
 
 ## Delivery

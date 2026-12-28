@@ -2,6 +2,29 @@ import * as T from 'three';
 
 // WebGL portrait shader. Coordinates are in bind space so folds travel with the skin.
 // Bind-space masks below are for Rowan in metres. Supply a mask for a different sculpt.
+export function createSkinMask({ headY = 1.81, frontZ = 0.088, scale = 1 } = {}) {
+  if (![headY, frontZ, scale].every(Number.isFinite) || scale <= 0)
+    throw Error('createSkinMask requires finite headY, frontZ and positive scale');
+  return `
+  vec3 p = (vRest - vec3(0., ${headY.toFixed(5)}, ${frontZ.toFixed(5)})) / ${scale.toFixed(5)} + vec3(0., 1.81, 0.088);
+  float x = abs(p.x);
+  float front = smoothstep(.063, .113, p.z);
+  float cheek = front * smoothstep(.012,.034,x) * (1.-smoothstep(.048,.074,x))
+      * smoothstep(1.768,1.793,p.y) * (1.-smoothstep(1.81,1.834,p.y));
+  float lip = front * smoothstep(.148,.165,p.z) * (1.-smoothstep(.018,.029,x))
+      * (1.-smoothstep(.004,.012,abs(p.y-1.763)-.002*cos(83.*x)));
+  float brow = front * (1.-smoothstep(.032,.06,x)) * smoothstep(1.843,1.862,p.y)
+      * (1.-smoothstep(1.882,1.896,p.y));
+  float sideEye = front * smoothstep(.035,.046,x) * (1.-smoothstep(.05,.069,x))
+      * (1.-smoothstep(.007,.018,abs(p.y-1.827)));
+  float pinch = front * (1.-smoothstep(.003,.015,x)) * (1.-smoothstep(.007,.02,abs(p.y-1.848)));
+  float arc = p.y - .006*cos(38.*p.x) + .00042*sin(255.*p.x + 90.*p.y);
+  float fold = brow * drive.x * (.46*sin(arc*1031.)+.24*sin(arc*1572.+p.x*50.))
+      + pinch * drive.y * sin(1050.*x + p.y*127.)
+      + sideEye * drive.z * sin((p.y-.32*x)*1390.);
+`;
+}
+
 export const rowanMask = `
   vec3 p = vRest;
   float x = abs(p.x);

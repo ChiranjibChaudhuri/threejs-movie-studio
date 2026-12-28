@@ -1,6 +1,6 @@
-# Studio 2 controls
+# Hardware, lighting and preflight controls
 
-For a new human close-up run `node "<skill-dir>/scripts/create.mjs" "New take" --portrait`. From the new project run `npm ci --ignore-scripts`, `npm test` and `npm run check`. The default starter still supports its original audio and captions. Work in a copy when moving an existing production to version 2. Keep the original film, media, cast, stage logic and approved exports. Merge the shared modules and CLI together. Verify one shot before migrating more.
+For a new human close-up run `node "<skill-dir>/scripts/create.mjs" "New take" --portrait`. From the new project run `npm ci --ignore-scripts`, `npm test` and `npm run check`. The default starter still supports its original audio and captions. Work in a copy when upgrading an older studio production. Keep the original film, media, cast, stage logic and approved exports. Merge the shared modules and CLI together. Verify one shot before migrating more.
 
 ## Choose and verify hardware
 
@@ -27,15 +27,17 @@ A portrait shot can contain the following fields.
 ```json
 {
   "lighting": {"key":0.62, "fill":0.72, "rim":0.86, "environment":0.17, "yaw":0},
-  "lens": {"samples":4, "focus":0.837, "aperture":0.0011, "shutter":110, "skinRadius":0.0028}
+  "lens": {"samples":4, "focus":0.837, "aperture":0.0011, "shutter":110, "skinRadius":0.00185}
 }
 ```
 
 Use `lighting.hdr` with a project-local equirectangular Radiance file such as `/media/hall.hdr`. The generic room environment is the default. Yaw is in radians. Use the same light settings across matching cuts. For a closer renderer comparison set `lighting.matched` to true and remove the HDR field. This shares the area lights and solid backdrop, omits the directional and ambient setup, and keeps the same pose and framing. The WebGL skin shader, hair alpha, lens samples and path transport can still differ.
 
-The two starter stages use the same thin-lens and temporal sampling code. Focus is axial distance from the camera. Aperture is a radius in scene units. Shutter is degrees of a frame from 0 to 360. Use 2–64 samples when either blur is enabled. A centered shutter samples the rig, camera and action between integer frames, clamping at each cut. Samples combine in a floating-point linear buffer before display conversion. For another perspective stage call `cinema(renderer,scene,camera,direct)` and use the returned draw and dispose methods. The direct function must pose the entire scene at fractional times without rendering. Release the stage's own resources separately.
+The meadow, portrait, performer, dispatch and alpine starters share thin-lens and temporal sampling. The duel uses its own WebGL2 finishing pass and camera. See [Human movement](human-motion.md) for its controls. Focus is axial distance from the camera. Aperture is a radius in scene units. Shutter is degrees of a frame from 0 to 360. Use 2–64 samples when either blur is enabled. A centered shutter samples the rig, camera and action between integer frames, clamping at each cut. Samples combine in a floating-point linear buffer before display conversion. For another perspective stage call `cinema(renderer,scene,camera,direct)` and use the returned draw and dispose methods. The direct function must pose the entire scene at fractional times without rendering. Release the stage's own resources separately.
 
-Set `skinRadius` in world units. On the metre-scale portrait the default 0.0028 applies a 2.8 mm screen-space diffusion profile. The WebGL skin shader marks skin depth in a floating-point target. Two linear-light passes spread red further than blue, reject other surfaces and limit smoothing across depth edges. This models visible surface diffusion. It cannot reconstruct transport through hidden tissue. Set the radius to zero to inspect the underlying surface.
+Set `skinRadius` in world units; it defaults to `0` (disabled). On the metre-scale portrait starter `0.00185` applies a 1.85 mm screen-space diffusion profile. The WebGL skin shader marks skin depth in a floating-point target. Two linear-light passes spread red further than blue, reject other surfaces and limit smoothing across depth edges. This models visible surface diffusion. It cannot reconstruct transport through hidden tissue. Set the radius to zero to inspect the underlying surface.
+
+Optional `shot.grade` adds composable linear-light post-processing before tonemapping (`src/shared/post.js`): `ao` (`strength`, `radius`, `bias`), `atmosphere` (`density`, `color`, `sunScreen`, `rayStrength`, `rayDecay` for depth fog and volumetric light shafts), separable `bloom` (`threshold`, `strength`, `radius`), `exposure`, `contrast`, `saturation`, `temperature`, `tint`, `lift`/`gamma`/`gain`, plus display-space 3D `.cube` `lut` (`{"url":"/media/look.cube","intensity":1}`), `vignette` and deterministic seeded `grain`. `npm run match` now works on any shot with `study.zones`, optimizing either `lighting` (`key`, `fill`, `rim`) or `daylight` (`power`, `sky`, `exposure`).
 
 Preview and `--draft` skip lens sampling and screen-space diffusion. Draft boards and renders have a separate filename suffix. Inspect the full render to judge softness and highlights. Increase samples if the motion breaks into multiple outlines. Reduce the aperture if the far eye loses focus accidentally.
 
@@ -61,4 +63,4 @@ Count defaults to 1. A larger count must fit the selected shot. The portrait reu
 
 Render with `npm run render -- --width 960`. Run `npm run review -- out/film-960x540.mp4 --width 960`. Keep the corresponding .quality.json next to the export. The review imports events only when the file digest matches and gathers neighbouring frames. Inspect the picture, motion and mix even when the automated checks pass.
 
-From the skill source, `node scripts/smoke.mjs default`, `node scripts/smoke.mjs portrait` and `node scripts/smoke.mjs performer` build temporary projects, test the actual film, replace boards, render short edits and review the MP4s. GitHub Actions runs both with software WebGL. Use `node scripts/smoke.mjs portrait --gpu` locally with hardware WebGPU for the extra sequence test.
+From the skill source, `node scripts/smoke.mjs <starter>` accepts `default`, `portrait`, `performer`, `dispatch`, `alpine` and `duel`. Each builds a temporary project, tests the actual film, replaces boards, renders a short edit and reviews the MP4. GitHub Actions runs all six with software WebGL. Append `--gpu` locally on hardware for adapter verification (plus WebGPU trace checks on `portrait` and `performer`).

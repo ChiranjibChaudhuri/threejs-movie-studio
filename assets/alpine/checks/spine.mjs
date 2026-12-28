@@ -4,7 +4,7 @@ import { trekker } from '../src/shared/trekker.js';
 import { route, trail, first, step, V } from '../src/shared/climb.js';
 
 export async function inspect({ shot }, film) {
-  const rig = trekker(new T.Scene());
+  const rig = trekker(new T.Scene(), shot.human);
   const locked = new Map();
   const test = (key, v, on) => {
     if (!on) {

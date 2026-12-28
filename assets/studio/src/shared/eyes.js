@@ -3,7 +3,7 @@ import { ease, seeded } from './motion.js';
 
 // A linear-space globe with a radial stroma, a limbal ring and a dark pupil.
 // The texture stays fixed to the rotating eye. Glints come from the scene lights.
-function irisMap(seed) {
+function irisMap(seed, { irisColor = [151, 81, 31], scleraColor = [160, 137, 116], pupilRadius = 0.663 } = {}) {
   const random = seeded(seed),
     N = 768,
     pixels = new Uint8Array(N * N * 4);
@@ -24,15 +24,15 @@ function irisMap(seed) {
         0.56 * grain;
       const k =
         (0.86 + ray + 0.09 * (random() - 0.5) + 0.16 * Math.sin(7 * a + phases[3])) * (1 - 0.4 * y);
-      const inner = 1 - ease(r, 0.66, 0.76),
+      const inner = 1 - ease(r, pupilRadius, pupilRadius + 0.1),
         outer = ease(r, 0.86, 1);
       const light = (1 - outer) * k * 0.62;
-      const pupil = ease(r, 0.663, 0.68),
+      const pupil = ease(r, pupilRadius, pupilRadius + 0.017),
         white = ease(r, 1.016, 1.069);
       const base = [
-        (151 + 48 * inner) * light + 27,
-        (81 + 31 * inner) * light + 17,
-        (31 + 13 * inner) * light + 14,
+        (irisColor[0] + 48 * inner) * light + 27,
+        (irisColor[1] + 31 * inner) * light + 17,
+        (irisColor[2] + 13 * inner) * light + 14,
       ];
       const sclera = 1 - 0.55 * ease(r, 1, 1.44);
       const off = 4 * (u + N * v);
@@ -40,7 +40,7 @@ function irisMap(seed) {
         const color = T.MathUtils.lerp([9, 7, 9][j], base[j], pupil);
         pixels[off + j] = Math.min(
           255,
-          Math.round(T.MathUtils.lerp(color, [160, 137, 116][j] * sclera, white)),
+          Math.round(T.MathUtils.lerp(color, scleraColor[j] * sclera, white)),
         );
       }
       pixels[off + 3] = 255;
@@ -189,7 +189,21 @@ function lidMesh(socket, radius, sign, surface) {
 
 // Positions are head-local, in metres. Input target is a world-space point.
 // Limit both versions of the gaze together, then add small binocular vergence.
-export function eyeRig(head, centres, { radius = 0.029, seed = 821, surface } = {}) {
+export function eyeRig(
+  head,
+  centres,
+  {
+    radius = 0.029,
+    seed = 821,
+    surface,
+    irisColor,
+    scleraColor,
+    pupilRadius,
+    yawLimit = 0.32,
+    pitchLimit = 0.195,
+    pitchMin = -0.26,
+  } = {},
+) {
   if (centres.length !== 2 || centres.some((v) => !v.isVector3) || !(radius > 0))
     throw Error('Two eye centres and a positive radius required');
   if (!surface?.map || !surface?.uv) throw Error('Provide a lid texture and UV mapping');
@@ -198,7 +212,10 @@ export function eyeRig(head, centres, { radius = 0.029, seed = 821, surface } = 
     const socket = new T.Group();
     socket.position.copy(centre);
     socket.name = i ? 'EyeL' : 'EyeR';
-    const { mesh: eye, update } = globe(radius, irisMap(seed + i));
+    const { mesh: eye, update } = globe(
+      radius,
+      irisMap(seed + i, { irisColor, scleraColor, pupilRadius }),
+    );
     socket.add(eye);
     head.add(socket);
     const pose = lidMesh(socket, radius, i ? 1 : -1, surface);
@@ -207,8 +224,12 @@ export function eyeRig(head, centres, { radius = 0.029, seed = 821, surface } = 
   return ({ target, blink = 0, alert = 0, squint = 0 }) => {
     const local = head.worldToLocal(target.clone());
     const delta = local.clone().sub(midpoint);
-    const yaw = T.MathUtils.clamp(Math.atan2(delta.x, Math.max(0.001, delta.z)), -0.32, 0.32);
-    const pitch = T.MathUtils.clamp(Math.atan2(delta.y, Math.hypot(delta.x, delta.z)), -0.26, 0.195);
+    const yaw = T.MathUtils.clamp(Math.atan2(delta.x, Math.max(0.001, delta.z)), -yawLimit, yawLimit);
+    const pitch = T.MathUtils.clamp(
+      Math.atan2(delta.y, Math.hypot(delta.x, delta.z)),
+      pitchMin,
+      pitchLimit,
+    );
     const convergence = Math.min(
       0.073,
       centres[0].distanceTo(midpoint) / Math.max(0.25, delta.length()),

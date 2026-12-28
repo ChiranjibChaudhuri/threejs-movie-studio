@@ -14,7 +14,7 @@ export function buildWorld({ width, height, seed, shot }) {
     cam = new T.PerspectiveCamera(30.8, width / height, 0.045, 680);
   const day = daylight({ heading: yaw, ...shot.daylight }),
     time = { value: 0, wind: { value: day.wind }, sun: { value: new V(...day.sun) } };
-  const actor = trekker(scene);
+  const actor = trekker(scene, shot?.human);
   scene.traverse((o) => {
     if (o.isMesh) o.userData.mobile = true;
   });
@@ -49,6 +49,8 @@ export async function build({ renderer, ...options }) {
   const cleanup = await outdoorLight(renderer, scene, day, dome);
   const film = cinema(renderer, scene, camera, poseFrame);
   return {
+    scene,
+    camera,
     draw: film.draw,
     linear: film.linear,
     dispose() {

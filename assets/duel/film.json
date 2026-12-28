@@ -1,0 +1,119 @@
+{
+  "title": "Crown of Rime",
+  "fps": 24,
+  "width": 1920,
+  "height": 1080,
+  "seed": 254,
+  "shots": [
+    {
+      "offset": 0,
+      "id": "Vow",
+      "beat": "The ivory sentinel raises her guard.",
+      "frames": 25,
+      "stage": "duel"
+    },
+    {
+      "offset": 25,
+      "id": "Terrace",
+      "beat": "A figure in black draws low and springs.",
+      "frames": 25,
+      "stage": "duel"
+    },
+    {
+      "offset": 50,
+      "id": "Parry",
+      "beat": "She catches the gauntlet and returns a short body blow.",
+      "frames": 41,
+      "stage": "duel"
+    },
+    {
+      "offset": 91,
+      "id": "Hook",
+      "beat": "The horned knight knocks her guard aside.",
+      "frames": 22,
+      "stage": "duel"
+    },
+    {
+      "offset": 113,
+      "id": "Counter",
+      "beat": "Her high kick sends him skidding across the ring.",
+      "frames": 45,
+      "stage": "duel"
+    },
+    {
+      "offset": 158,
+      "id": "Smoke",
+      "beat": "He gathers a mantle of smoke.",
+      "frames": 29,
+      "stage": "duel"
+    },
+    {
+      "offset": 187,
+      "id": "Vault",
+      "beat": "She folds low beneath his flying kick.",
+      "frames": 30,
+      "stage": "duel"
+    },
+    {
+      "offset": 217,
+      "id": "Rise",
+      "beat": "He turns into her rising fist.",
+      "frames": 34,
+      "stage": "duel"
+    },
+    {
+      "offset": 251,
+      "id": "Rime",
+      "beat": "Frost gathers between her palms.",
+      "frames": 33,
+      "stage": "duel"
+    },
+    {
+      "offset": 284,
+      "id": "Torrent",
+      "beat": "A torrent of ice locks him in place.",
+      "frames": 26,
+      "stage": "duel"
+    },
+    {
+      "offset": 310,
+      "id": "Prison",
+      "beat": "The dark knight freezes solid.",
+      "frames": 23,
+      "stage": "duel"
+    },
+    {
+      "offset": 333,
+      "id": "Approach",
+      "beat": "She closes the gap.",
+      "frames": 19,
+      "stage": "duel"
+    },
+    {
+      "offset": 352,
+      "id": "Fracture",
+      "beat": "One final strike breaks his frozen body into shards.",
+      "frames": 32,
+      "stage": "duel"
+    },
+    {
+      "offset": 384,
+      "id": "Crown",
+      "beat": "The empty crown falls at her feet.",
+      "frames": 19,
+      "stage": "duel"
+    },
+    {
+      "id": "Victor",
+      "beat": "Only the frost wielder remains.",
+      "offset": 403,
+      "stage": "duel",
+      "frames": 29
+    }
+  ],
+  "audio": [],
+  "human": {
+    "detail": "high",
+    "motion": "natural"
+  }
+}

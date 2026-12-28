@@ -7,7 +7,7 @@ import { bodyTrack } from '../src/shared/direction.js';
 import { skeletonCheck } from '../src/measure.js';
 
 // The GLB uses embedded textures. For a geometry check, skip image decoding only.
-async function load(seed) {
+async function load(seed, detail) {
   const bytes = readFileSync('media/rowan.glb');
   const loader = new GLTFLoader();
   loader.register(() => ({ name: 'SKIP_IMAGE_DECODE', loadTexture: async () => new T.Texture() }));
@@ -15,14 +15,17 @@ async function load(seed) {
     bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength),
     '',
   );
-  const rig = await rowan({}, seed, model);
+  const rig = await rowan({}, seed, model, undefined, detail);
   return { ...rig, checkBones: skeletonCheck(T, rig.root) };
 }
-let actor;
+const actors = new Map();
 export async function inspect({ shot, start }, film) {
-  actor ??= await load(film.seed);
+  const detail = shot.human?.detail ?? 'standard';
+  const key = film.seed + '/' + detail;
+  if (!actors.has(key)) actors.set(key, await load(film.seed, detail));
+  const actor = actors.get(key);
   const sample = portraitTrack(shot.performance),
-    body = bodyTrack(shot.body, shot.breathing);
+    body = bodyTrack(shot.body, shot.breathing, shot.human?.motion);
   actor.validateSpeech(sample.speechKeys);
   const result = {
     frames: shot.frames,

@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+import { segments } from './human-detail.js';
 import { twoBone, orient } from './kinematics.js';
 import { trek, V, signs, phase } from './climb.js';
 import { seeded, ease } from './motion.js';
@@ -8,7 +9,8 @@ const Y = new V(0, 1, 0),
   Z = new V(0, 0, 1);
 const worldQ = (axis, a) => new T.Quaternion().setFromAxisAngle(axis, a);
 
-export function trekker(scene) {
+export function trekker(scene, { detail = 'standard', motion = 'authored' } = {}) {
+  const density = (n, min = 3) => segments(detail, n, min);
   const rand = seeded(134);
   const mat = (color, roughness = 0.87, metalness = 0) =>
     new T.MeshStandardMaterial({ color, roughness, metalness });
@@ -46,19 +48,26 @@ export function trekker(scene) {
     return o;
   }
   function ell(p, m, x, y, z, a, b, c) {
-    const r = put(p, new T.SphereGeometry(1, 24, 18), m, x, y, z);
+    const r = put(p, new T.SphereGeometry(1, density(24), density(18)), m, x, y, z);
     r.scale.set(a, b, c);
     return r;
   }
   function box(p, m, x, y, z, a, b, c, edge = 0.009) {
-    return put(p, new RoundedBoxGeometry(a, b, c, 2, edge), m, x, y, z);
+    return put(p, new RoundedBoxGeometry(a, b, c, density(2, 1), edge), m, x, y, z);
   }
   function cyl(p, m, x, y, z, r, h, n = 16) {
-    return put(p, new T.CylinderGeometry(r, r, h, n), m, x, y, z);
+    return put(p, new T.CylinderGeometry(r, r, h, density(n)), m, x, y, z);
   }
   function cord(p, m, r, ...positions) {
     const path = new T.CatmullRomCurve3(positions.map((v) => new V(...v)));
-    return put(p, new T.TubeGeometry(path, Math.max(9, positions.length * 3), r, 7), m, 0, 0, 0);
+    return put(
+      p,
+      new T.TubeGeometry(path, density(Math.max(9, positions.length * 3)), r, density(7)),
+      m,
+      0,
+      0,
+      0,
+    );
   }
   // Tailored cross sections with stable wrinkles, gathered elastic and stitched ridges.
   function fabric(p, m, rows, crinkle = 0.03, fold = 0, round = 0.89) {
@@ -66,11 +75,11 @@ export function trekker(scene) {
       idx = [],
       cols = [],
       uv = [],
-      n = 42;
+      n = density(42);
     const layer = m.clone();
     layer.vertexColors = true;
     const phase = rand() * 10;
-    const rings = rows.length * 4;
+    const rings = density(rows.length * 4);
     for (let i = 0; i <= rings; i++) {
       const f = i / rings,
         v = f * (rows.length - 1),
@@ -378,8 +387,14 @@ export function trekker(scene) {
   cyl(roll, tan, 0, 0, 0, 0.074, 0.451, 36);
   for (let s of signs) {
     for (let i = 1; i < 7; i++)
-      put(roll, new T.TorusGeometry(i * 0.0119, 0.003, 5, 36), thread, 0, 0.226 * s, 0).rotation.x =
-        PI / 2;
+      put(
+        roll,
+        new T.TorusGeometry(i * 0.0119, 0.003, density(5), density(36)),
+        thread,
+        0,
+        0.226 * s,
+        0,
+      ).rotation.x = PI / 2;
     cyl(roll, strap, 0, 0.108 * s, 0, 0.077, 0.029, 32);
     box(pack, strap, -0.068, 0.316, 0.108 * s, 0.197, 0.024, 0.026);
   }
@@ -504,14 +519,24 @@ export function trekker(scene) {
     const st = trek(t),
       { w, pelvis } = st;
     body.position.copy(pelvis);
-    spine.rotation.set(0.039 * sin(w), st.twist, st.lean, 'ZXY');
+    // Lag the upper body behind the planted hip while the existing IK keeps
+    // the poles and boots fixed. Sample by time so direct seeks are identical.
+    const natural = motion === 'natural';
+    const lag = natural ? phase(t - 0.06) * 2 * PI : w;
+    const breath = natural ? 0.008 * sin((2 * PI * t) / 2.7) : 0;
+    spine.rotation.set(
+      0.039 * sin(lag),
+      st.twist + (natural ? 0.016 * sin(lag) : 0),
+      st.lean + breath,
+      'ZXY',
+    );
     pack.rotation.z = 0.031 * cos(2 * w - 0.7);
     pack.rotation.x = -0.041 * sin(w - 0.22);
     pack.position.y = 0.283 + 0.51 * (loadResponse(t) + 0.032 * cos(2 * w - 0.42));
     head.rotation.set(
-      0.021 * cos(w),
+      0.021 * cos(lag),
       -0.018 + 0.335 * ease(t, 2.3, 4.9) - 0.31 * ease(t, 6, 7.8) - st.twist * 0.74,
-      0.15 - 0.04 * sin(w * 2) + 0.136 * ease(t, 2.7, 4.2),
+      0.15 - breath * 0.65 - 0.04 * sin(lag * 2) + 0.136 * ease(t, 2.7, 4.2),
     );
     body.updateMatrixWorld(true);
     let miss = 0;

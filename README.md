@@ -37,7 +37,20 @@ Pass one flag after the new folder name. Each starter includes its own shot list
 | `--portrait` | Rowan | [Facial acting](references/character-studio.md), gaze, expressions and character sheets |
 | `--performer` | Fern | [Full-body rigging](references/performer.md), front and rear views, and a physical catch |
 | `--dispatch` | The sorting machine | [Rapier physics](references/physics.md), contacts and continuity across five shots |
+| `--duel` | Crown of Rime | [Human movement and character geometry](references/human-motion.md), planted feet, impact timing, dense armor and cloth |
 | `--alpine` | Spring Passage | [Procedural daylight](references/outdoor.md), terrain, wind and a hiker's foot placement |
+
+### Human action in 5.1
+
+```sh
+node threejs-movie-studio/scripts/create.mjs "Fight study" --duel
+cd "Fight study"
+npm ci --ignore-scripts
+npm run check
+npm run preview
+```
+
+The duel, hiker and portrait starters enable `"human": { "motion": "natural", "detail": "high" }` in `film.json`. Override either property on a single shot. Use `draft` for faster geometry previews. The [motion guide](references/human-motion.md) covers imported clips, retiming, contact reports and matching the original mesh budget.
 
 ## Rendering options
 
@@ -45,7 +58,13 @@ WebGL handles previews and standard exports. Run `npm run gpu` to see which adap
 
 ## Use with a coding agent
 
-For Codex, place the repository in `~/.codex/skills/threejs-movie-studio/` with `SKILL.md` at its root. Keep the entire folder together. Start a new session and ask the agent to use `threejs-movie-studio` to make a film in a separate working directory. The terminal workflow above also works without an agent.
+Place the repository with `SKILL.md` at its root and keep the entire folder together:
+
+- **Codex:** `~/.codex/skills/threejs-movie-studio/`
+- **Claude Code:** `~/.claude/skills/threejs-movie-studio/`
+- **Antigravity / workspace:** `.agents/skills/threejs-movie-studio/` or `~/.gemini/config/skills/threejs-movie-studio/`
+
+Start a new session and ask the agent to use `threejs-movie-studio` to make a film in a separate working directory. The terminal workflow above also works without an agent.
 
 ## License
 

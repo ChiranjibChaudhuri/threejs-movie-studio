@@ -305,7 +305,7 @@ function jawHinge(mesh, tongue = false) {
   };
 }
 
-export async function rowan(renderer, seed, loaded, shape) {
+export async function rowan(renderer, seed, loaded, shape, detailLevel = 'standard') {
   const { scene: root } = loaded ?? (await new GLTFLoader().loadAsync('/media/rowan.glb'));
   const random = seeded(seed),
     head = root.getObjectByName('head'),
@@ -398,7 +398,8 @@ export async function rowan(renderer, seed, loaded, shape) {
   root.updateMatrixWorld(true);
   sweater(chest, suit, body, (...args) => detail(renderer, ...args), seeded(seed + 7));
   sculpt(body.geometry, shape);
-  refineHead(body.geometry);
+  if (detailLevel !== 'draft') refineHead(body.geometry);
+  if (detailLevel === 'high') refineHead(body.geometry);
   facialFolds(body);
   shadeShapes(body.geometry);
 

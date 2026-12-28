@@ -15,6 +15,7 @@ const { positionals, values: opt } = parseArgs({
     width: { type: 'string' },
     notes: { type: 'string' },
     srt: { type: 'string' },
+    compare: { type: 'string' },
   },
 });
 function requireOK(ok, msg) {
@@ -22,7 +23,7 @@ function requireOK(ok, msg) {
 }
 requireOK(
   positionals.length === 1,
-  'node review.mjs <movie.mp4> [--film film.json] [--width 960] [--shot ID] [--notes cues.json] [--out folder] [--srt film.srt]',
+  'node review.mjs <movie.mp4> [--film film.json] [--width 960] [--shot ID] [--notes cues.json] [--out folder] [--srt film.srt] [--compare baseline.mp4]',
 );
 const file = path.resolve(positionals[0]);
 const read = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^\uFEFF/, ''));
@@ -102,7 +103,7 @@ if (fs.existsSync(sidecar)) {
   const quality = read(sidecar);
   if (quality.sha256 === sha) {
     rendering = { gpu: quality.gpu, encoder: quality.encoder, thermal: quality.thermal };
-    events.push(...quality.events.filter((e) => e.frame >= first && e.frame < last));
+    events.push(...(quality.events ?? []).filter((e) => e.frame >= first && e.frame < last));
   } else console.warn('Skipped quality notes from a different movie.');
 }
 const out = path.resolve(opt.out ?? path.join('out', 'review-' + sha.slice(0, 10)));
@@ -285,6 +286,91 @@ const cues = [
   }));
 for (const f of flags.slice(0, 60)) f.frames = choose([f.frame - 1, f.frame, f.frame + 1, f.end]);
 const wantedFrames = [...wanted].sort((x, y) => x - y);
+let comparison = null;
+if (opt.compare) {
+  const baseline = path.resolve(opt.compare);
+  requireOK(fs.existsSync(baseline), 'Baseline file not found: ' + baseline);
+  const ssimLog = path.join(out, 'ssim.log');
+  const psnrLog = path.join(out, 'psnr.log');
+  const cmpRun = spawnSync(
+    'ffmpeg',
+    [
+      '-nostdin',
+      '-v',
+      'error',
+      '-i',
+      file,
+      '-i',
+      baseline,
+      '-filter_complex',
+      `[0:v]split=2[a1][a2];[1:v]split=2[b1][b2];[a1][b1]ssim=stats_file=${path.basename(ssimLog)}[s];[a2][b2]psnr=stats_file=${path.basename(psnrLog)}[p]`,
+      '-map',
+      '[s]',
+      '-map',
+      '[p]',
+      '-f',
+      'null',
+      '-',
+    ],
+    { cwd: out, encoding: 'utf8' },
+  );
+  if (cmpRun.status === 0 && fs.existsSync(ssimLog)) {
+    const ssimRows = fs
+      .readFileSync(ssimLog, 'utf8')
+      .trim()
+      .split(/\r?\n/)
+      .map((line) => {
+        const n = Number(line.match(/n:(\d+)/)?.[1]);
+        const val = Number(line.match(/All:([\d.]+)/)?.[1]);
+        return { frame: n - 1, ssim: val };
+      })
+      .filter((r) => Number.isFinite(r.frame) && Number.isFinite(r.ssim));
+    const psnrVals = fs.existsSync(psnrLog)
+      ? fs
+          .readFileSync(psnrLog, 'utf8')
+          .trim()
+          .split(/\r?\n/)
+          .map((line) => Number(line.match(/psnr_avg:([\d.inf]+)/)?.[1]))
+          .filter(Number.isFinite)
+      : [];
+    const meanSsim = ssimRows.length
+      ? +(ssimRows.reduce((a, b) => a + b.ssim, 0) / ssimRows.length).toFixed(5)
+      : null;
+    const minSsim = ssimRows.length ? Math.min(...ssimRows.map((r) => r.ssim)) : null;
+    const meanPsnr = psnrVals.length
+      ? +(psnrVals.reduce((a, b) => a + b, 0) / psnrVals.length).toFixed(2)
+      : null;
+    const worstFrames = [...ssimRows]
+      .sort((a, b) => a.ssim - b.ssim)
+      .slice(0, 6)
+      .filter((r) => r.ssim < 0.9999);
+    const diffImages = [];
+    for (const w of worstFrames) {
+      const img = 'diff-' + String(w.frame).padStart(6, '0') + '.jpg';
+      const dr = spawnSync(
+        'ffmpeg',
+        [
+          '-nostdin',
+          '-v',
+          'error',
+          '-y',
+          '-i',
+          file,
+          '-i',
+          baseline,
+          '-filter_complex',
+          `[0:v]select=eq(n\\,${w.frame}),setpts=PTS-STARTPTS[a];[1:v]select=eq(n\\,${w.frame}),setpts=PTS-STARTPTS[b];[a][b]blend=all_mode=difference,eq=contrast=4:brightness=0.1`,
+          '-frames:v',
+          '1',
+          img,
+        ],
+        { cwd: out, stdio: 'pipe' },
+      );
+      if (dr.status === 0) diffImages.push({ ...w, image: img });
+    }
+    comparison = { baseline: path.basename(baseline), meanSsim, minSsim, meanPsnr, worstFrames: diffImages };
+  }
+}
 const data = {
   rendering,
   sha256: sha,
@@ -302,6 +388,7 @@ const data = {
   joins,
   evidence,
   cues,
+  comparison,
   summary: notes.summary,
   frames: wantedFrames,
 };
@@ -419,6 +506,13 @@ ${failures.map((f) => '<p class="warn">' + esc(f) + '</p>').join('')}
 <p>${v.width} × ${v.height} · ${fps} fps expected · ${count} of ${total} frames decoded · ${a ? esc(sound.lufs ?? 'unknown') + ' LUFS integrated · ' + esc(sound.truePeak ?? 'unknown') + ' dBTP' : 'no audio stream'}</p>
 <p>A low-resolution brightness scan flags near-black frames, holds and abrupt changes. Fades, rests and quiet passages may be intentional. A clean scan cannot verify motion, details or sound by itself.</p>
 ${flags.map((f) => `<div>${seek(f.frame)} ${f.end === f.frame ? '' : ' to ' + tc(f.end)} · ${esc(f.reason)} ${f.frames?.length ? '<details><summary>Inspect frames</summary>' + strip(f.frames) + '</details>' : ''}</div>`).join('')}</details>
+${
+  comparison
+    ? `<details id="compare" open><summary>Comparison vs ${esc(comparison.baseline)} · SSIM ${esc(comparison.meanSsim ?? 'n/a')} · PSNR ${esc(comparison.meanPsnr ?? 'n/a')} dB</summary>
+<p>Minimum SSIM: ${esc(comparison.minSsim ?? 'n/a')}. Amplified (4×) difference maps for the most changed frames below.</p>
+<div class="strip">${comparison.worstFrames.map((w) => `<figure><a href="${w.image}" target="_blank" rel="noopener"><img loading="lazy" alt="Diff frame ${w.frame}" src="${w.image}"></a><figcaption>${seek(w.frame)} <small>SSIM ${esc(w.ssim)}</small></figcaption></figure>`).join('')}</div></details>`
+    : ''
+}
 <footer>${esc(path.basename(file))} · SHA-256 ${sha}</footer>
 <script>
 const v=document.querySelector('video'),fps=${fps},first=${first};

@@ -8,12 +8,13 @@ import { fileURLToPath } from 'node:url';
 
 const [, , variant, mode] = process.argv;
 if (
-  !['default', 'portrait', 'performer', 'dispatch', 'alpine'].includes(variant) ||
+  !['default', 'portrait', 'performer', 'dispatch', 'alpine', 'duel'].includes(variant) ||
   (mode !== undefined && mode !== '--gpu')
 )
-  throw Error('Use smoke.mjs default|portrait|performer|dispatch|alpine [--gpu]');
+  throw Error('Use smoke.mjs default|portrait|performer|dispatch|alpine|duel [--gpu]');
 const performer = variant === 'performer';
 const dispatch = variant === 'dispatch';
+const duel = variant === 'duel';
 const alpine = variant === 'alpine';
 const portrait = variant === 'portrait';
 const cwd = join(mkdtempSync(join(tmpdir(), 'studio-ci-')), 'Movie');
@@ -24,13 +25,19 @@ const npm = (...args) =>
     stdio: 'inherit',
     shell: process.platform === 'win32',
   });
+const createScript = fileURLToPath(new URL('create.mjs', import.meta.url));
+assert.throws(
+  () =>
+    execFileSync(
+      process.execPath,
+      [createScript, fileURLToPath(new URL('../should-fail', import.meta.url))],
+      { stdio: 'pipe' },
+    ),
+  /outside the installed skill/,
+);
 execFileSync(
   process.execPath,
-  [
-    fileURLToPath(new URL('create.mjs', import.meta.url)),
-    cwd,
-    ...(alpine || portrait || performer || dispatch ? ['--' + variant] : []),
-  ],
+  [createScript, cwd, ...(duel || alpine || portrait || performer || dispatch ? ['--' + variant] : [])],
   { stdio: 'inherit' },
 );
 for (const name of ['LICENSE', 'NOTICES.md']) {
@@ -116,6 +123,12 @@ if (dispatch) {
   delete first.lens;
   save();
 }
+if (duel) {
+  config.shots = [first];
+  first.offset = 124;
+  first.frames = 4;
+  save();
+}
 if (alpine) {
   first.daylight.probes = false;
   first.offset = 84;
@@ -149,7 +162,7 @@ const report = load(
   'out/' + readdirSync(join(cwd, 'out')).find((x) => x.startsWith('review-')) + '/audit.json',
 );
 assert.deepEqual(report.failures, []);
-assert.equal(report.decoded, portrait || performer || dispatch ? 5 : alpine ? 4 : 12);
+assert.equal(report.decoded, portrait || performer || dispatch ? 5 : alpine || duel ? 4 : 12);
 assert.equal(report.sha256, load('out/film-320x180.quality.json').sha256);
 if (mode !== '--gpu') {
   assert.equal(report.rendering.gpu.vendor, 'software');

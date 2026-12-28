@@ -1,4 +1,4 @@
-"""Background Cycles renderer for a Three.js Movie Studio daylight take."""
+"""Background Cycles renderer for a Three.js Movie Studio take."""
 
 import bpy
 import json
@@ -13,8 +13,9 @@ from mathutils import Matrix, Vector
 
 folder = Path(sys.argv[sys.argv.index("--") + 1])
 cfg = json.loads((folder / "world.json").read_text())
-assert cfg["version"] == 1
-day = cfg["day"]
+assert cfg["version"] in (1, 2)
+day = cfg.get("day")
+world_cfg = cfg.get("world") or {}
 buf = np.memmap(str(folder / "world.bin"), dtype="u1", mode="r")
 
 
@@ -67,30 +68,109 @@ sc.cycles.use_adaptive_sampling = cfg["samples"] >= 16
 sc.cycles.adaptive_threshold = 0.013
 sc.cycles.seed = 175
 sc.view_settings.view_transform = "AgX"
-sc.view_settings.exposure = math.log2(day["exposure"])
-sc.world = bpy.data.worlds.new("Daylight")
+exposure = day["exposure"] if day else world_cfg.get("environmentIntensity", 1.0)
+sc.view_settings.exposure = math.log2(max(1e-4, exposure))
+
+if cfg.get("aov"):
+    vl = sc.view_layers[0]
+    vl.use_pass_z = True
+    vl.use_pass_normal = True
+    vl.use_pass_diffuse_color = True
+    vl.use_pass_glossy_color = True
+    vl.use_pass_ambient_occlusion = True
+
+sc.world = bpy.data.worlds.new("StudioWorld")
 if bpy.app.version < (5, 0, 0):
     sc.world.use_nodes = True
-bg = sc.world.node_tree.nodes.get("Background")
-bg.inputs[0].default_value = (0.37, 0.58, 0.947, 1)
-bg.inputs[1].default_value = day["sky"] * 1.08
+wn = sc.world.node_tree.nodes
+wl = sc.world.node_tree.links
+bg = wn.get("Background")
+if day:
+    bg.inputs[0].default_value = (0.37, 0.58, 0.947, 1)
+    bg.inputs[1].default_value = day["sky"] * 1.08
+else:
+    hdr = world_cfg.get("hdr")
+    if hdr and Path(hdr).exists():
+        env = wn.new("ShaderNodeTexEnvironment")
+        env.image = bpy.data.images.load(hdr)
+        tc = wn.new("ShaderNodeTexCoord")
+        mp = wn.new("ShaderNodeMapping")
+        mp.inputs["Rotation"].default_value[2] = world_cfg.get("environmentYaw", 0.0)
+        wl.new(tc.outputs["Generated"], mp.inputs["Vector"])
+        wl.new(mp.outputs["Vector"], env.inputs["Vector"])
+        wl.new(env.outputs["Color"], bg.inputs[0])
+        bg.inputs[1].default_value = world_cfg.get("environmentIntensity", 0.35)
+    else:
+        col = world_cfg.get("background", [0.04, 0.05, 0.08])
+        bg.inputs[0].default_value = (*col[:3], 1)
+        bg.inputs[1].default_value = world_cfg.get("environmentIntensity", 0.35)
 
 axis = Matrix.Rotation(math.pi / 2, 4, "X")
-bpy.ops.object.light_add(type="SUN")
-sun = bpy.context.object
-sun.rotation_euler = (
-    (axis.to_3x3() @ (-Vector(day["sun"]))).to_track_quat("-Z", "Y").to_euler()
-)
-sun.data.energy = day["power"]
-sun.data.color = day["tint"]
-sun.data.angle = 0.012
+
+
+def matrix(elements):
+    return Matrix(np.asarray(elements).reshape((4, 4)).T.tolist())
+
+
+if day:
+    bpy.ops.object.light_add(type="SUN")
+    sun = bpy.context.object
+    sun.rotation_euler = (
+        (axis.to_3x3() @ (-Vector(day["sun"]))).to_track_quat("-Z", "Y").to_euler()
+    )
+    sun.data.energy = day["power"]
+    sun.data.color = day["tint"]
+    sun.data.angle = 0.012
+
+extra_lights = []
+for ldef in cfg.get("lights", []):
+    ltype = ldef["type"]
+    ldata = bpy.data.lights.new(ldef["name"], type=ltype)
+    ldata.color = tuple(ldef["color"][:3])
+    if ltype == "AREA":
+        ldata.shape = "RECTANGLE"
+        ldata.size = ldef.get("width", 1.0)
+        ldata.size_y = ldef.get("height", 1.0)
+        ldata.energy = ldef["intensity"] * ldata.size * ldata.size_y * math.pi
+    elif ltype == "SUN":
+        ldata.energy = ldef["intensity"]
+        ldata.angle = 0.012
+    elif ltype == "SPOT":
+        ldata.energy = ldef["intensity"] * 4 * math.pi
+        ldata.spot_size = ldef.get("angle", 0.5) * 2
+        ldata.spot_blend = ldef.get("penumbra", 0.2)
+    else:
+        ldata.energy = ldef["intensity"] * 4 * math.pi
+    lobj = bpy.data.objects.new(ldef["name"], ldata)
+    sc.collection.objects.link(lobj)
+    lobj.matrix_world = axis @ matrix(ldef["matrix"])
+    extra_lights.append(lobj)
+
 bpy.ops.object.camera_add()
 cam = bpy.context.object
 sc.camera = cam
 cam.data.sensor_fit = "VERTICAL"
 cam.data.clip_start = 0.045
 cam.data.clip_end = 680
-cam.data.dof.use_dof = cfg.get("lens", {}).get("aperture", 0) > 0
+cam.data.dof.use_dof = (cfg.get("lens") or {}).get("aperture", 0) > 0
+
+
+def attach_tex(n, link, tex_info, vec_out=None):
+    tex = n.new("ShaderNodeTexImage")
+    img = bpy.data.images.load(str(folder / tex_info["file"]), check_existing=True)
+    img.colorspace_settings.name = tex_info["colorSpace"]
+    tex.image = img
+    rep = tex_info.get("repeat", [1, 1])
+    off = tex_info.get("offset", [0, 0])
+    if vec_out is not None and (rep != [1, 1] or off != [0, 0]):
+        mp = n.new("ShaderNodeMapping")
+        mp.inputs["Scale"].default_value = (rep[0], rep[1], 1)
+        mp.inputs["Location"].default_value = (off[0], off[1], 0)
+        link(vec_out, mp.inputs["Vector"])
+        link(mp.outputs["Vector"], tex.inputs["Vector"])
+    elif vec_out is not None:
+        link(vec_out, tex.inputs["Vector"])
+    return tex
 
 
 def material(attrs, tinted):
@@ -109,6 +189,19 @@ def material(attrs, tinted):
     bs.inputs["Roughness"].default_value = attrs["rough"]
     bs.inputs["Metallic"].default_value = attrs["metal"]
     bs.inputs["Sheen Weight"].default_value = attrs["sheen"]
+    if "ior" in attrs:
+        bs.inputs["IOR"].default_value = attrs["ior"]
+    if attrs.get("transmission", 0) > 0:
+        bs.inputs["Transmission Weight"].default_value = attrs["transmission"]
+    if attrs.get("clearcoat", 0) > 0:
+        bs.inputs["Coat Weight"].default_value = attrs["clearcoat"]
+        bs.inputs["Coat Roughness"].default_value = attrs.get("clearcoatRoughness", 0.1)
+    if attrs.get("emissiveIntensity", 0) > 0:
+        bs.inputs["Emission Color"].default_value = (*attrs["emissive"][:3], 1)
+        bs.inputs["Emission Strength"].default_value = attrs["emissiveIntensity"]
+    if attrs.get("transparent") and attrs.get("opacity", 1) < 1:
+        bs.inputs["Alpha"].default_value = attrs["opacity"]
+
     src = node("RGB")
     src.outputs[0].default_value = (*attrs["color"], 1)
     color = src.outputs[0]
@@ -122,6 +215,34 @@ def material(attrs, tinted):
         link(emit.outputs[0], out.inputs[0])
         mat.cycles.emission_sampling = "NONE"
         return mat
+
+    maps = attrs.get("maps") or {}
+    if maps:
+        tc = node("TexCoord")
+        uv_out = tc.outputs["UV"]
+        if "map" in maps:
+            t = attach_tex(n, link, maps["map"], uv_out)
+            color = t.outputs["Color"]
+            if attrs.get("alphaTest", 0) > 0:
+                link(t.outputs["Alpha"], bs.inputs["Alpha"])
+        if "roughnessMap" in maps:
+            t = attach_tex(n, link, maps["roughnessMap"], uv_out)
+            link(t.outputs["Color"], bs.inputs["Roughness"])
+        if "metalnessMap" in maps:
+            t = attach_tex(n, link, maps["metalnessMap"], uv_out)
+            link(t.outputs["Color"], bs.inputs["Metallic"])
+        if "emissiveMap" in maps:
+            t = attach_tex(n, link, maps["emissiveMap"], uv_out)
+            link(t.outputs["Color"], bs.inputs["Emission Color"])
+        if "alphaMap" in maps:
+            t = attach_tex(n, link, maps["alphaMap"], uv_out)
+            link(t.outputs["Color"], bs.inputs["Alpha"])
+        if "normalMap" in maps:
+            t = attach_tex(n, link, maps["normalMap"], uv_out)
+            nm = node("NormalMap")
+            link(t.outputs["Color"], nm.inputs["Color"])
+            link(nm.outputs["Normal"], bs.inputs["Normal"])
+
     # Surface detail stays anchored to the mesh. All scales are in local units.
     presets = {
         "water": (1.28, 0.105, 0.63),
@@ -134,7 +255,7 @@ def material(attrs, tinted):
         "ridge": (3, 0.16, 0.66),
         "skin": (510, 0.00013, 0.17),
     }
-    if role in presets:
+    if role in presets and not maps:
         scale, depth, strength = presets[role]
         coords = node("TexCoord")
         tex = node("TexNoise")
@@ -192,9 +313,8 @@ def material(attrs, tinted):
         link(surface, mix.inputs[1])
         link(trans.outputs[0], mix.inputs[2])
         surface = mix.outputs[0]
-    if role in ("bank", "ridge", "snow", "water", "forest"):
+    if day and role in ("bank", "ridge", "snow", "water", "forest"):
         path = node("LightPath")
-        # Attenuate camera rays only. Reflections and bounce rays retain the real surface.
         dist = node("Math")
         dist.operation = "MULTIPLY"
         link(path.outputs["Ray Length"], dist.inputs[0])
@@ -238,6 +358,7 @@ def mesh_for(r):
         else np.arange(len(p), dtype="i4").reshape((-1, 3))
     )
     normal = array(geo["normal"], 3) if "normal" in geo else None
+    uv = array(geo["uv"], 2) if "uv" in geo else None
     colors = (
         array(geo["color"], 3) * np.array(attrs["color"], dtype="f4")
         if r["vertex"] and "color" in geo
@@ -253,6 +374,8 @@ def mesh_for(r):
         tri = (
             tri[None, :, :] + (n * np.arange(len(matrices), dtype="i4"))[:, None, None]
         ).reshape((-1, 3))
+        if uv is not None:
+            uv = np.tile(uv, (len(matrices), 1))
         if "tint" in r:
             base = (
                 colors
@@ -276,6 +399,10 @@ def mesh_for(r):
         "use_smooth", np.full(len(tri), not attrs["flat"], dtype=bool)
     )
     g.update()
+    if uv is not None:
+        uv_layer = g.uv_layers.new(name="UVMap")
+        uv_vals = uv[tri.ravel()]
+        uv_layer.data.foreach_set("uv", uv_vals.ravel())
     if (
         normal is not None
         and len(p) < 25000
@@ -291,7 +418,7 @@ def mesh_for(r):
         rgba = np.ones((len(p), 4), dtype="f4")
         rgba[:, :3] = colors
         layer.data.foreach_set("color", rgba.ravel())
-    if attrs["bend"] and day["wind"]:
+    if attrs["bend"] and day and day["wind"]:
         wind.append((g, p, array(geo["sway"]), attrs["bend"] * day["wind"]))
     return g, colors is not None
 
@@ -316,7 +443,7 @@ for r in cfg["records"]:
                 attrs,
                 color=(array(r["tint"], 3)[j] * np.array(attrs["color"])).tolist(),
             )
-        key = (json.dumps(data), tinted)
+        key = (json.dumps(data, sort_keys=True), tinted)
         if key not in materials:
             materials[key] = material(data, tinted)
         if not g.materials:
@@ -326,11 +453,6 @@ for r in cfg["records"]:
             obj.material_slots[0].material = materials[key]
         batch.append(obj)
     objects.append(batch)
-
-
-def matrix(elements):
-    return Matrix(np.asarray(elements).reshape((4, 4)).T.tolist())
-
 
 previous = {}
 
@@ -345,6 +467,8 @@ def pose(view):
         cam.data.dof.aperture_fstop = max(
             0.1, 0.001 * cam.data.lens / (2 * cfg["lens"]["aperture"])
         )
+    for lobj, ldef in zip(extra_lights, view.get("lights", [])):
+        lobj.matrix_world = axis @ matrix(ldef["matrix"])
     for i, row in enumerate(array(view["transforms"], 16)):
         if str(i) not in view["instances"]:
             if i in previous and np.array_equal(previous[i], row):
@@ -356,7 +480,6 @@ def pose(view):
                 obj.matrix_world = base @ matrix(xf)
         else:
             objects[i][0].matrix_world = base
-    # Rigid transforms can remain constant while a jaw, eyelid or elbow moves.
     for key, span in view["deformed"].items():
         g = objects[int(key)][0].data
         g.vertices.foreach_set("co", array(span))
@@ -381,6 +504,8 @@ def pose(view):
 
 def save_image(im, stem, linear):
     settings = sc.render.image_settings
+    if hasattr(settings, "media_type"):
+        settings.media_type = "IMAGE"
     settings.file_format = "OPEN_EXR" if linear else "PNG"
     settings.color_depth = "16" if linear else "8"
     settings.color_mode = "RGB"
@@ -394,6 +519,7 @@ report = {
     "frames": [],
     "materials": len(materials),
     "daylight": day,
+    "aov": bool(cfg.get("aov")),
 }
 last_poll = -100.0
 report["telemetry"] = []
@@ -440,7 +566,17 @@ for view in cfg["poses"]:
     pose(view)
     t1 = time.perf_counter()
     update_seconds += t1 - t0
-    result = bpy.ops.render.render(write_still=False)
+    if cfg.get("aov") and view["sub"] == 0:
+        if hasattr(sc.render.image_settings, "media_type"):
+            sc.render.image_settings.media_type = "MULTI_LAYER_IMAGE"
+        sc.render.image_settings.file_format = "OPEN_EXR_MULTILAYER"
+        sc.render.image_settings.color_depth = "16"
+        sc.render.filepath = str(folder / (name + "-passes.exr"))
+        result = bpy.ops.render.render(write_still=True)
+        if hasattr(sc.render.image_settings, "media_type"):
+            sc.render.image_settings.media_type = "IMAGE"
+    else:
+        result = bpy.ops.render.render(write_still=False)
     render_seconds += time.perf_counter() - t1
     if "FINISHED" not in result:
         raise RuntimeError("Render cancelled")

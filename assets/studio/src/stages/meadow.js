@@ -107,6 +107,8 @@ export function build({ renderer, width, height, seed }) {
   }
   const film = cinema(renderer, scene, camera, draw);
   return {
+    scene,
+    camera,
     draw: film.draw,
     dispose() {
       film.dispose();

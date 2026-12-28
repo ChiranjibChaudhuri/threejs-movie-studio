@@ -1,5 +1,7 @@
 # Code-first animation and cinematography
 
+For full-body action, imported GLB contacts and density controls, follow [Human movement and character geometry](human-motion.md). Check contact and weight transfer in the actual posed rig before refining arm, head and cloth timing.
+
 ## Choose the representation
 
 Choose a representation that holds up in the closest shot. For people, use [Faces, references and light](performance.md) to test a deforming rig early. Parametric geometry, nested pivots and instancing work well for props, stylized characters and sets. Keep the existing Three.js renderer unless a demonstrated shot requirement calls for another tool.
@@ -21,7 +23,17 @@ Use one world unit per meter unless the domain specifies otherwise. Keep a stabl
 
 Block a thought, anticipation, action, overshoot and recovery where appropriate. Offset eyes, head, chest, pelvis and trailing cloth in the order motivated by the action. Let the eyes find a target, land on it and hold. Offset blink timing from head onset. Carry breathing through holds without a uniform bob. Use purposeful asymmetry. For a walk, plant heel and toe in world space through stance, move the center of mass over the supporting foot, pass the free leg and counter-rotate shoulders. Test a contact pose in profile and from the shot camera. Avoid bending a joint beyond the rig's range. Use constraints or two-bone IK for sustained hand and foot contact.
 
-The starter separates a performer (`src/shared/pip.js`), set (`valley.js`), sampling (`motion.js`) and direction (`src/stages/meadow.js`). Use `pose` with strictly increasing times and equally sized value rows. It eases to rest at each key. Use a smooth spline or Hermite tangents when velocity must continue through a key. Use quaternion slerp for large rotations.
+The starter separates a performer (`src/shared/pip.js`), set (`valley.js`), sampling (`motion.js`) and direction (`src/stages/meadow.js`). Use `pose` with strictly increasing times and equally sized value rows when easing to rest at each key. For richer motion use the shared core modules:
+
+- **`motion.js`** — `curve(keys, t, { mode: 'catmull'|'bezier'|'linear'|'smooth'|'step'|'twos' })` for continuous splines, cubic-bezier eases and anime on-twos holds; `slerpPose` for shortest-arc quaternion keys; `noise1D`/`fbm1D` for deterministic drift.
+- **`camera.js`** — `focalToFov(mm, aspect)` and `cameraRig(camera, config)` for 35 mm focal length, spline dollies, target tracking, auto-focus and deterministic handheld shake.
+- **`kinematics.js`** — `twoBone`, `springTrack`, `springTrack3D`, `lookChain` (reset-deterministic multi-joint aim) and `footLock` (ground-clamped stance lock).
+- **`clips.js`** — `clipSequencer(actor, animations, schedule)` for seek-deterministic GLB clip blending, loops (`repeat`/`once`/`pingpong`) and crossfades.
+- **`cloth.js`** — `bakeCloth({ geometry, pinned, colliders, wind, seconds })` for fixed-step Verlet cloth/strands compatible with WebGL, WebGPU and Cycles (`mesh.userData.deforming = true`).
+- **`particles.js`** — `particleField({ preset: 'rain'|'snow'|'sparks'|'dust'|'petals'|'smoke', count, seed })` for seek-deterministic instanced weather/VFX (`userData.animated = true`).
+- **`look.js`** — `trackShadow(light, target, { size, distance })` for texel-snapped moving directional shadows.
+- **`csm.js`** — `cascadeShadows({ scene, camera, cascades, maxFar, mapSize })` wrapping Three.js's built-in multi-cascade shadow maps.
+- **`world.js`** — `heightField({ width, depth, heightFn, colorFn })` and deterministic slope/height-filtered `scatterOnTerrain()`.
 
 ## Optional GLB performance
 

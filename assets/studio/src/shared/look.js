@@ -65,3 +65,42 @@ export async function environment(renderer, scene, { url, intensity = 0.35, yaw 
     target.dispose();
   };
 }
+
+// Follow a moving hero or camera with texel-snapped directional shadow framing.
+export function trackShadow(
+  light,
+  targetOrCamera,
+  { size = 12, distance = 18, snapTexels = true } = {},
+) {
+  if (!light?.isDirectionalLight) throw Error('trackShadow requires a DirectionalLight');
+  const dir = light.position.clone().sub(light.target.position).normalize();
+  if (dir.lengthSq() < 1e-6) dir.set(0, 1, 0);
+  const center = new T.Vector3();
+  const inv = new T.Matrix4();
+  const cam = light.shadow.camera;
+  cam.left = -size * 0.5;
+  cam.right = size * 0.5;
+  cam.top = size * 0.5;
+  cam.bottom = -size * 0.5;
+  cam.near = 0.1;
+  cam.far = distance * 2.5;
+  cam.updateProjectionMatrix();
+  return () => {
+    targetOrCamera.getWorldPosition(center);
+    if (snapTexels && light.shadow.mapSize.x > 0) {
+      const texel = size / light.shadow.mapSize.x;
+      light.target.position.copy(center);
+      light.position.copy(center).addScaledVector(dir, distance);
+      light.target.updateMatrixWorld(true);
+      light.updateMatrixWorld(true);
+      inv.lookAt(light.position, light.target.position, light.up).invert();
+      center.applyMatrix4(inv);
+      center.x = Math.round(center.x / texel) * texel;
+      center.y = Math.round(center.y / texel) * texel;
+      inv.invert();
+      center.applyMatrix4(inv);
+    }
+    light.target.position.copy(center);
+    light.position.copy(center).addScaledVector(dir, distance);
+  };
+}
