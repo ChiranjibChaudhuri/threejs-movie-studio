@@ -137,6 +137,20 @@ test(
     track.sample(0, ['LeftHand']);
     assert.deepEqual(track.sample(999, ['LeftHand']), tail);
     assert.throws(() => track.sample(0.5, ['unknown']), /missing joint/);
+    const { sentinel } = await import('./src/shared/sentinel.js');
+    const fighter = sentinel(new T.Scene(), true, { detail: 'draft', costume: 'martial' });
+    let last;
+    for (let frame = 40; frame <= 54; frame += 0.5) {
+      fighter.pose(f(frame, true), frame);
+      const joints = fighter.root.children
+        .filter((o) => o.isGroup)
+        .map((o) => o.quaternion.clone());
+      if (last) {
+        const turn = Math.max(...joints.map((q, i) => T.MathUtils.radToDeg(q.angleTo(last[i]))));
+        assert.ok(turn < 25, 'Opening jab turns ' + turn + ' degrees at F' + frame);
+      }
+      last = joints;
+    }
     track.dispose();
   },
 );

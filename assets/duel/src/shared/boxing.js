@@ -59,6 +59,15 @@ export function boxingPerformance(capture, mode = 'natural') {
       w.lateral += trunk.x * scale * amount * 0.47;
       w.hips -= amount * 0.14 * Math.atan2(width.z, width.x);
     }
+    // Vale chambers his near fist above the shoulder before the opening jab.
+    // The blend otherwise carries the wrist close to the IK pole at F48.
+    // This offset and its velocity vanish at both ends, before the cut at F50.
+    if (dark && f > 42 && f < 50) {
+      const lift = Math.sin(((f - 42) * Math.PI) / 8) ** 2;
+      pose.near[0] += 0.05 * lift;
+      pose.near[1] += 0.1 * lift;
+      pose.near[2] -= 0.05 * lift;
+    }
     return pose;
   };
 }
